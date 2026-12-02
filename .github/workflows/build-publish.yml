@@ -4,8 +4,17 @@ on:
   push:
     branches:
       - main
+  pull_request:
   release:
     types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   REGISTRY: ghcr.io
@@ -13,6 +22,8 @@ env:
 
 jobs:
   build-native:
+    # fork PRs get a read-only token and can't push to ghcr, so skip them
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       matrix:
         include:
@@ -27,6 +38,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # build the PR branch itself, not GitHub's synthetic merge commit
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: set up docker buildx
         uses: docker/setup-buildx-action@v3
@@ -41,12 +55,13 @@ jobs:
       - name: determine tag
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
-          else
-            TAG="main-$(git rev-parse --short HEAD)"
-          fi
-          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          SHA="$(git rev-parse --short HEAD)"
+          case "${{ github.event_name }}" in
+            release)      TAG="${{ github.event.release.tag_name }}" ;;
+            pull_request) TAG="pr-${{ github.event.pull_request.number }}-${SHA}" ;;
+            *)            TAG="main-${SHA}" ;;
+          esac
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: build and push
         uses: docker/build-push-action@v6
@@ -55,8 +70,8 @@ jobs:
           file: ./Dockerfile
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}-${{ matrix.arch }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
           provenance: false
           outputs: type=image,push=true
 
@@ -66,6 +81,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: log in to container registry
         uses: docker/login-action@v3
@@ -76,40 +93,39 @@ jobs:
 
       - name: create and push multiarch manifest
         run: |
-          # determine tag based on event type
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
-          else
-            TAG="main-$(git rev-parse --short HEAD)"
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          SHA="$(git rev-parse --short HEAD)"
+          case "${{ github.event_name }}" in
+            release)      TAG="${{ github.event.release.tag_name }}" ;;
+            pull_request) TAG="pr-${{ github.event.pull_request.number }}-${SHA}" ;;
+            *)            TAG="main-${SHA}" ;;
+          esac
+
+          publish() {
+            docker manifest create "${IMAGE}:$1" \
+              "${IMAGE}:${TAG}-x86_64" \
+              "${IMAGE}:${TAG}-arm64"
+            docker manifest annotate "${IMAGE}:$1" "${IMAGE}:${TAG}-x86_64" --os linux --arch amd64
+            docker manifest annotate "${IMAGE}:$1" "${IMAGE}:${TAG}-arm64" --os linux --arch arm64
+            docker manifest push "${IMAGE}:$1"
+          }
+
+          publish "${TAG}"
+
+          # moving tag for the latest build of a PR (e.g. pr-3)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            publish "pr-${{ github.event.pull_request.number }}"
           fi
-
-          docker manifest create ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG} \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-x86_64 \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-arm64
-
-          docker manifest annotate ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG} \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-x86_64 \
-            --os linux --arch amd64
-
-          docker manifest annotate ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG} \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-arm64 \
-            --os linux --arch arm64
-
-          docker manifest push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}
 
           # also tag as latest for releases or main branch commits
           if [ "${{ github.event_name }}" = "release" ] || [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            docker manifest create ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-x86_64 \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-arm64
-
-            docker manifest annotate ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-x86_64 \
-              --os linux --arch amd64
-
-            docker manifest annotate ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${TAG}-arm64 \
-              --os linux --arch arm64
-
-            docker manifest push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            publish latest
           fi
+
+          {
+            echo "### images"
+            echo '```'
+            echo "${IMAGE}:${TAG}"
+            [ "${{ github.event_name }}" = "pull_request" ] && echo "${IMAGE}:pr-${{ github.event.pull_request.number }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
