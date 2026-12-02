@@ -1,4 +1,5 @@
 import { HeadContent, Outlet, createRootRoute } from "@tanstack/react-router";
+import { SketchDefs } from "@/wrapped/ui";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -10,6 +11,7 @@ export const Route = createRootRoute({
   component: () => (
     <>
       <HeadContent />
+      <SketchDefs />
       <Outlet />
     </>
   ),

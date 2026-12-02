@@ -22,7 +22,8 @@
     "lucide-react": "^0.545.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "tailwindcss": "^4.0.6"
+    "tailwindcss": "^4.0.6",
+    "tegaki": "^1.1.0"
   },
   "devDependencies": {
     "@tanstack/devtools-vite": "^0.3.11",

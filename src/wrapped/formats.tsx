@@ -26,7 +26,7 @@ import {
 } from "./data";
 import { useShare } from "./share";
 import { bskyIntent, buildSlides, ShareRow, type Format, type SlideActions, type SlideDef } from "./slides";
-import { ArtistPhoto, Cover, ErrorScreen, LoadingScreen, moodProps, ThemeToggle, type Mood } from "./ui";
+import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchStamp, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
 
 /* ───────────────────────── shell ───────────────────────── */
 
@@ -38,7 +38,7 @@ export function WrappedRoute({ handle, format }: { handle: string; format: Forma
   if (state.status === "error")
     return (
       <ErrorScreen title={state.notFound ? "hmm." : "oops."} message={state.message}>
-        <Link to="/" className="inline-flex min-h-12 items-center rounded-full bg-[var(--ink)] px-6 font-semibold text-[var(--bg)]">
+        <Link to="/" className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--ink)] bg-[var(--ink)] px-5 font-semibold text-[var(--bg)] shadow-[3px_3px_0_var(--shadow)]">
           try another handle
         </Link>
       </ErrorScreen>
@@ -57,6 +57,10 @@ function Experience({ d, handle, format, actions }: { d: WrappedData; handle: st
   const slides = useMemo(() => buildSlides(d, x), [d, x]);
   const [showRecap, setShowRecap] = useState(false);
   const [run, setRun] = useState(0);
+
+  useEffect(() => {
+    prefetchCovers(d.top_tracks.slice(0, 10));
+  }, [d.top_tracks]);
 
   if (format === "scroll") return <ScrollStory d={d} x={x} handle={handle} slides={slides} actions={actions} />;
 
@@ -114,6 +118,7 @@ function Stories({
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
+  const [flipSettled, setFlipSettled] = useState(true);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const progress = useMotionValue(0);
@@ -143,7 +148,8 @@ function Stories({
   useEffect(() => {
     elapsed.current = 0;
     progress.set(0);
-  }, [index, progress]);
+    setFlipSettled(dir > 0 || !!reduce);
+  }, [index, dir, reduce, progress]);
 
   // playback clock
   useEffect(() => {
@@ -224,7 +230,8 @@ function Stories({
 
       <div
         ref={frameRef}
-        className="relative h-dvh w-full touch-none select-none overflow-hidden sm:h-[min(calc(100dvh-2.5rem),940px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[1.75rem] sm:border sm:border-white/15 sm:shadow-[0_40px_120px_-30px_rgba(0,0,0,.65)]"
+        className="relative h-dvh w-full touch-none select-none overflow-hidden sm:h-[min(calc(100dvh-2.5rem),940px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[1.75rem] sm:border-2 sm:border-[var(--ink)]/30 sm:shadow-[0_40px_120px_-30px_rgba(0,0,0,.65)]"
+        style={{ perspective: 1800 }}
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
@@ -242,21 +249,39 @@ function Stories({
             key={slide.id}
             custom={dir}
             className="absolute inset-0"
+            style={{ transformOrigin: "0% 50%", backfaceVisibility: "hidden", transformStyle: "preserve-3d" }}
             variants={{
               enter: (dr: number) =>
-                reduce ? { opacity: 0, zIndex: 2 } : { clipPath: `circle(0% at ${dr > 0 ? "88%" : "12%"} 55%)`, zIndex: 2 },
-              center: { clipPath: "circle(150% at 50% 55%)", opacity: 1, zIndex: 2 },
-              exit: { zIndex: 1, opacity: 1 },
+                reduce
+                  ? { opacity: 0, zIndex: 2 }
+                  : dr > 0
+                    ? { rotateY: 0, scale: 0.985, opacity: 0.9, zIndex: 1 }
+                    : { rotateY: -88, opacity: 0.25, zIndex: 3 },
+              center: { rotateY: 0, scale: 1, opacity: 1, zIndex: 2, boxShadow: "0 0 0 rgba(0,0,0,0)" },
+              exit: (dr: number) =>
+                reduce
+                  ? { opacity: 0, zIndex: 1 }
+                  : dr > 0
+                    ? { rotateY: -88, opacity: 0, zIndex: 3, boxShadow: "-24px 0 48px rgba(0,0,0,0.35)" }
+                    : { rotateY: 0, scale: 0.985, opacity: 0.85, zIndex: 1 },
             }}
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: reduce ? 0.2 : 0.65, ease: [0.65, 0, 0.35, 1] }}
+            transition={{ duration: reduce ? 0.2 : 0.58, ease: [0.32, 0.72, 0, 1] }}
+            onAnimationComplete={(def) => {
+              if (def === "center") setFlipSettled(true);
+            }}
             aria-live="polite"
           >
-            <slide.Component d={d} x={x} handle={handle} active format={format} actions={fullActions} />
+            <MotionSettledContext.Provider value={flipSettled}>
+              <slide.Component d={d} x={x} handle={handle} active format={format} actions={fullActions} />
+            </MotionSettledContext.Provider>
           </motion.div>
         </AnimatePresence>
+
+        {/* left-edge spine crease */}
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-black/15 to-transparent" />
 
         {/* chrome */}
         <div
@@ -321,7 +346,7 @@ function SideButton({ label, onClick, disabled, children }: { label: string; onC
       aria-label={label}
       onClick={onClick}
       disabled={disabled}
-      className="hidden h-12 w-12 shrink-0 place-items-center rounded-full border border-white/25 bg-black/25 text-white transition hover:bg-black/45 disabled:opacity-0 sm:grid"
+      className="hidden h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-white/30 bg-black/30 text-white transition hover:bg-black/50 disabled:opacity-0 sm:grid"
     >
       {children}
     </button>
@@ -363,10 +388,10 @@ export function ScrollDeck({ sections, badge }: { sections: DeckSection[]; badge
       <div {...moodProps(activeMood)} style={{ background: "transparent" }}>
         <motion.div className="fixed inset-x-0 top-0 z-30 h-1 origin-left transition-colors duration-500" style={{ scaleX: scrollYProgress, background: "var(--ink)" }} />
         <div className="pointer-events-none fixed left-4 top-4 z-30 flex items-center gap-2 transition-colors duration-500 sm:left-6 sm:top-5">
-          <Link to="/" className="meta pointer-events-auto rounded-full border border-[var(--rule)] bg-[var(--bg)]/85 px-3 py-1.5 text-xs font-medium backdrop-blur-sm hover:border-[var(--ink)]">
+          <Link to="/" className="meta pointer-events-auto rounded-full border-2 border-[var(--ink)] bg-[var(--card)]/90 px-3 py-1.5 text-xs font-semibold shadow-[2px_2px_0_var(--shadow)] backdrop-blur-sm hover:-translate-y-0.5 transition-transform">
             {badge}
           </Link>
-          <ThemeToggle className="bg-[var(--bg)]/85 backdrop-blur-sm" />
+          <ThemeToggle className="bg-[var(--card)]/90 backdrop-blur-sm" />
         </div>
         <nav className="fixed right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex" aria-label="sections">
           {sections.map((s, i) => (
@@ -408,8 +433,8 @@ function ScrollSection({ id, label, onEnter, root, children }: { id: string; lab
 
 export function SiteFooter({ mood = "paper" }: { mood?: Mood }) {
   return (
-    <footer className="meta border-t border-[var(--rule)] px-6 py-8 text-center text-xs" {...moodProps(mood)}>
-      data from MusicBrainz, Spotify. all rights reserved by their respective owners. ·{" "}
+    <footer className="meta border-t border-dashed border-[var(--rule)] px-6 py-8 text-center text-xs" {...moodProps(mood)}>
+      data and images from MusicBrainz, Spotify, fanart.tv. all rights reserved by their respective owners. ·{" "}
       <a href="https://teal.fm" className="underline underline-offset-2">
         teal.fm
       </a>
@@ -419,15 +444,33 @@ export function SiteFooter({ mood = "paper" }: { mood?: Mood }) {
 
 /* ───────────────────────── recap (everything page) ───────────────────────── */
 
-function Tile({ mood, className = "", children }: { mood: Mood; className?: string; children: ReactNode }) {
+function Tile({
+  mood,
+  className = "",
+  tape,
+  tapeVariant = "yellow",
+  tilt = "",
+  children,
+}: {
+  mood: Mood;
+  className?: string;
+  tape?: string;
+  tapeVariant?: TapeVariant;
+  tilt?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className={`grain @container relative overflow-hidden rounded-2xl border border-[var(--rule)] p-5 sm:p-7 ${className}`} {...moodProps(mood)}>
-      <div className="relative z-10 h-full">{children}</div>
+    <div className={`relative ${tilt} ${className}`}>
+      <div aria-hidden className="hatched-shadow pointer-events-none absolute inset-0 translate-x-2 translate-y-2" />
+      <div className="cutout grain @container relative h-full p-5 sm:p-7" {...moodProps(mood)}>
+        {tape && <TapeStrip variant={tapeVariant} className={`absolute -top-2.5 z-20 ${tape}`} />}
+        <div className="relative z-10 h-full">{children}</div>
+      </div>
     </div>
   );
 }
 
-const tileLabel = "meta mb-3 text-xs uppercase tracking-[0.14em] opacity-75";
+const tileLabel = "font-hand mb-2 text-[1.45rem] leading-none text-[var(--pop)]";
 
 function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived; handle: string; actions: Pick<SlideActions, "share" | "busy">; onReplay: () => void }) {
   useEffect(() => {
@@ -435,57 +478,95 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
   }, []);
   const h = Math.floor(d.longest_session_minutes / 60);
   const mm = Math.round(d.longest_session_minutes % 60);
-  const maxMonth = Math.max(1, ...x.months);
-  const maxHour = Math.max(1, ...x.localHours);
 
   return (
-    <div {...moodProps("paper")} className="min-h-dvh">
+    <div {...moodProps("paper")} className="ruled min-h-dvh">
       <header className="mx-auto max-w-6xl px-4 pb-8 pt-6 sm:px-6 sm:pt-10">
-        <div className="mb-8 flex items-center justify-between gap-3 border-b border-[var(--rule)] pb-4">
-          <Link to="/" className="meta rounded-full border border-[var(--ink)] px-3 py-1 text-xs font-medium hover:bg-[var(--ink)] hover:text-[var(--bg)]">
-            teal.fm · {d.year}
-          </Link>
+        <div className="mb-8 flex items-center justify-between gap-3 border-b border-dashed border-[var(--rule)] pb-4">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="meta rounded-full border-2 border-[var(--ink)] bg-[var(--card)] px-3 py-1 text-xs font-semibold shadow-[2px_2px_0_var(--shadow)] hover:-translate-y-0.5 transition-transform">
+              teal.fm · {d.year}
+            </Link>
+            <SketchStamp className="hidden sm:inline-block">vol. 26</SketchStamp>
+          </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={onReplay} className="meta rounded-full border border-[var(--rule)] px-3 py-1 text-xs font-medium hover:border-[var(--ink)]">
+            <button type="button" onClick={onReplay} className="meta rounded-full border-2 border-[var(--rule)] bg-[var(--card)] px-3 py-1 text-xs font-medium hover:border-[var(--ink)]">
               ↺ watch the story
             </button>
             <ThemeToggle />
           </div>
         </div>
         <div className="flex items-center gap-4">
-          {d.profile_picture && <img src={d.profile_picture} alt="" className="h-14 w-14 rounded-full border-2 border-[var(--pop)] object-cover sm:h-16 sm:w-16" />}
+          {d.profile_picture && <img src={d.profile_picture} alt="" className="h-14 w-14 rounded-full border-2 border-[var(--ink)] object-cover shadow-[2px_3px_0_var(--shadow)] sm:h-16 sm:w-16" />}
           <p className="meta text-sm font-medium sm:text-base">@{handle}</p>
         </div>
-        <h1 className="display mt-4 text-[clamp(3.2rem,11vw,8.5rem)]">
-          your <span className="text-[var(--pop)]">{d.year}</span>,<br />
-          all of it.
-        </h1>
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <h1 className="display mt-4 text-[clamp(3.1rem,10.5vw,8rem)]">
+            your{" "}
+            <span className="relative inline-block text-[var(--pop)]">
+              <SketchHighlight className="text-[var(--accent)]" />
+              <span className="relative">{d.year}</span>
+            </span>
+            ,<br />
+            all of it.
+          </h1>
+          <div aria-hidden className="hidden sm:flex items-center gap-3 pb-3">
+            <Sticker tilt={-8}>
+              <StickerVinyl className="h-16 w-16" />
+            </Sticker>
+            <Sticker tilt={6}>
+              <StickerBoombox className="h-14 w-20" />
+            </Sticker>
+            <Sticker tilt={12}>
+              <StickerStar className="h-14 w-14" />
+            </Sticker>
+          </div>
+        </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-2 gap-3 px-4 pb-16 sm:grid-cols-6 sm:gap-4 sm:px-6">
+      <main className="mx-auto grid max-w-6xl grid-cols-2 gap-5 px-4 pb-16 sm:grid-cols-6 sm:gap-6 sm:px-6">
         {/* headline numbers */}
-        <Tile mood="teal" className="col-span-2 sm:col-span-4">
-          <p className={tileLabel}>minutes listened</p>
+        <Tile mood="teal" tape="left-8 -rotate-2" tapeVariant="striped" tilt="sm:-rotate-[0.6deg]" className="col-span-2 sm:col-span-4">
+          <Sticker tilt={10} className="hidden sm:block absolute -right-5 -bottom-5 z-20">
+            <StickerBolt className="h-14 w-12" />
+          </Sticker>
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>
+              <Handwritten>minutes listened</Handwritten>
+            </p>
+            <SketchHeadphones className="h-6 w-6 text-[var(--pop)]" />
+          </div>
           <p className="display condensed text-[min(24cqw,9.5rem)] tnum">{Math.round(d.total_minutes).toLocaleString()}</p>
           <p className="meta mt-2 text-sm">
             {Math.round(x.hours).toLocaleString()} hours · {plural(d.total_plays, "play")}
           </p>
         </Tile>
-        <Tile mood="paper" className="col-span-2 sm:col-span-2">
-          <p className={tileLabel}>artists</p>
+        <Tile mood="yellow" tape="right-6 rotate-3" tapeVariant="dotted" tilt="sm:rotate-[0.6deg]" className="col-span-2 sm:col-span-2">
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>artists</p>
+            <SketchRainbow className="h-5 w-8 text-[var(--pop)]" />
+          </div>
           <p className="display condensed text-[min(36cqw,7rem)] text-[var(--pop)] tnum">{d.new_artists_count.toLocaleString()}</p>
           <p className="mt-2 text-base font-medium">different names in your ears</p>
         </Tile>
 
         {/* top artists */}
-        <Tile mood="paper" className="col-span-2 sm:col-span-6">
-          <p className={tileLabel}>top artists</p>
+        <Tile mood="paper" tape="right-10 rotate-2" tapeVariant="coral" tilt="sm:rotate-[0.35deg]" className="col-span-2 sm:col-span-6">
+          <Sticker tilt={-8} className="hidden sm:block absolute -top-5 left-8 z-20">
+            <StickerCrown className="h-12 w-16" />
+          </Sticker>
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>top artists</p>
+            <SketchCrown className="h-6 w-7 text-[var(--pop)]" />
+          </div>
           <ol className="grid grid-cols-2 gap-4 @xl:grid-cols-5">
             {d.top_artists.slice(0, 10).map((a, i) => (
-              <li key={a.name} className={i === 0 ? "col-span-2 @xl:row-span-2" : ""}>
+              <li key={a.name} className={i === 0 ? "col-span-2 min-w-0 @xl:row-span-2" : "min-w-0"}>
                 <div className="relative">
-                  <ArtistPhoto name={a.name} src={artistImage(a)} className={`aspect-square w-full border border-[var(--rule)] ${i === 0 ? "rounded-2xl" : "rounded-xl"}`} />
-                  <span className={`meta absolute left-2 top-2 rounded-full bg-[var(--ink)] px-2.5 py-0.5 font-bold text-[var(--bg)] ${i === 0 ? "text-base" : "text-xs"}`}>
+                  <div className={i === 0 ? "taped" : "rounded-xl border-2 border-[var(--ink)] bg-[var(--mat)] p-1 shadow-[2px_3px_0_var(--shadow)]"}>
+                    <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-full rounded-lg" />
+                  </div>
+                  <span className={`meta absolute left-2.5 top-2.5 rounded-full border border-[var(--ink)] bg-[var(--card)] px-2 py-0.5 font-bold text-[var(--ink)] ${i === 0 ? "text-sm" : "text-xs"}`}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
                 </div>
@@ -498,12 +579,18 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
 
         {/* top tracks */}
         <Tile mood="ink" className="col-span-2 sm:col-span-6">
-          <p className={tileLabel}>top songs</p>
-          <ol className="grid gap-3 @2xl:grid-flow-col @2xl:grid-cols-2 @2xl:grid-rows-5 @2xl:gap-x-8">
+          <Sticker tilt={8} className="hidden sm:block absolute -right-4 -top-5 z-20">
+            <StickerMixtape className="h-13 w-18" />
+          </Sticker>
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>top songs</p>
+            <SketchNote className="h-6 w-6 text-[var(--pop)]" />
+          </div>
+          <ol className="grid grid-cols-1 gap-3 @2xl:grid-flow-col @2xl:grid-cols-2 @2xl:grid-rows-5 @2xl:gap-x-8">
             {d.top_tracks.slice(0, 10).map((t, i) => (
-              <li key={`${t.title}-${t.artist}`} className="flex items-center gap-3 border-b border-[var(--rule)] pb-2.5">
+              <li key={`${t.title}-${t.artist}`} className="flex min-w-0 items-center gap-3 border-b border-dashed border-[var(--rule)] pb-2.5">
                 <span className="meta w-[2.5ch] shrink-0 text-right text-sm font-bold text-[var(--pop)]">{String(i + 1).padStart(2, "0")}</span>
-                <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} className="h-12 w-12 shrink-0 rounded-md border border-[var(--rule)]" />
+                <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="h-12 w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-semibold leading-tight">{t.title}</p>
                   <p className="truncate text-xs opacity-70">{t.artist}</p>
@@ -515,13 +602,12 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
         </Tile>
 
         {/* habits */}
-        <Tile mood={x.persona.night ? "ink" : "paper"} className="col-span-2 sm:col-span-3">
-          <p className={tileLabel}>listening clock</p>
-          <div className="flex h-28 items-end gap-[2px]" role="img" aria-label={`peak hour ${hourLabel(x.peakHour, true)}`}>
-            {x.localHours.map((v, i) => (
-              <div key={i} className="flex-1 rounded-t-sm" style={{ height: `${Math.max(3, (v / maxHour) * 100)}%`, background: i === x.peakHour ? "var(--pop)" : "currentColor" }} />
-            ))}
+        <Tile mood={x.persona.night ? "ink" : "paper"} tilt="sm:-rotate-[0.5deg]" className="col-span-2 sm:col-span-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>listening clock</p>
+            {x.persona.night ? <SketchMoon className="h-6 w-6 text-[var(--pop)]" /> : <SketchSun className="h-6 w-6 text-[var(--pop)]" />}
           </div>
+          <SketchBarChart values={x.localHours} highlightIndex={x.peakHour} ariaLabel={`peak hour ${hourLabel(x.peakHour, true)}`} />
           <div className="meta mt-1 flex justify-between text-[11px] opacity-70">
             <span>12a</span>
             <span>6a</span>
@@ -532,13 +618,15 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
           <p className="display mt-4 text-[min(11cqw,3rem)]">{x.persona.name}</p>
           <p className="meta mt-1 text-xs">peak hour: {hourLabel(x.peakHour, true)}</p>
         </Tile>
-        <Tile mood="paper" className="col-span-2 sm:col-span-3">
-          <p className={tileLabel}>month by month</p>
-          <div className="flex h-28 items-end gap-1" role="img" aria-label={`peak month ${MONTHS[x.peakMonth]}`}>
-            {x.months.map((v, i) => (
-              <div key={i} className="flex-1 rounded-t-md" style={{ height: `${Math.max(3, (v / maxMonth) * 100)}%`, background: i === x.peakMonth ? "var(--pop)" : "var(--ink)" }} />
-            ))}
+        <Tile mood="teal" tape="left-10 -rotate-1" tapeVariant="yellow" tilt="sm:rotate-[0.5deg]" className="col-span-2 sm:col-span-3">
+          <Sticker tilt={-9} className="hidden sm:block absolute -right-4 -bottom-5 z-20">
+            <StickerSmiley className="h-14 w-14" />
+          </Sticker>
+          <div className="mb-2 flex items-center justify-between">
+            <p className={`${tileLabel} mb-0`}>month by month</p>
+            <SketchFire className="h-6 w-5 text-[var(--pop)]" />
           </div>
+          <SketchBarChart values={x.months} highlightIndex={x.peakMonth} ariaLabel={`peak month ${MONTHS[x.peakMonth]}`} />
           <div className="meta mt-1 flex justify-between text-[11px] uppercase opacity-70">
             {MONTHS.map((mo) => (
               <span key={mo} className="flex-1 text-center">
@@ -551,31 +639,40 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
         </Tile>
 
         {[
-          { k: "day streak", v: d.longest_streak.toLocaleString(), s: `music on ${d.days_active} days`, accent: true },
-          { k: "longest session", v: h > 0 ? `${h}h ${mm}m` : `${mm}m`, s: "in one sitting", accent: false },
-          { k: "weekday vs weekend", v: `${(d.weekday_avg_minutes / 60).toFixed(1)} / ${(d.weekend_avg_minutes / 60).toFixed(1)}`, s: "hours per day", accent: false },
-          { k: "top three share", v: `${x.top3Share}%`, s: "went to your top three", accent: true },
-          { k: "average song", v: fmtDuration(d.avg_track_length_ms), s: "minutes long", accent: false },
-          { k: "unique songs", v: `${Math.round(d.listening_diversity * 100)}%`, s: "of your plays", accent: false },
-        ].map((t) => (
-          <Tile key={t.k} mood="paper" className="col-span-1 sm:col-span-2">
-            <p className={tileLabel}>{t.k}</p>
-            <p className={`display condensed text-[min(24cqw,4.75rem)] tnum ${t.accent ? "text-[var(--pop)]" : ""}`}>{t.v}</p>
-            <p className="mt-1 text-xs font-medium opacity-80 sm:text-sm">{t.s}</p>
+          { k: "day streak", v: d.longest_streak.toLocaleString(), s: `music on ${d.days_active} days`, accent: true, Icon: SketchFire, tilt: "sm:-rotate-[0.6deg]" },
+          { k: "longest session", v: h > 0 ? `${h}h ${mm}m` : `${mm}m`, s: "in one sitting", accent: false, Icon: SketchClock, tilt: "sm:rotate-[0.4deg]" },
+          { k: "weekday vs weekend", v: `${(d.weekday_avg_minutes / 60).toFixed(1)} / ${(d.weekend_avg_minutes / 60).toFixed(1)}`, s: "hours per day", accent: false, Icon: SketchSun, tilt: "sm:-rotate-[0.4deg]" },
+          { k: "top three share", v: `${x.top3Share}%`, s: "went to your top three", accent: true, Icon: SketchCrown, tilt: "sm:rotate-[0.6deg]" },
+          { k: "average song", v: fmtDuration(d.avg_track_length_ms), s: "minutes long", accent: false, Icon: SketchCassette, tilt: "sm:-rotate-[0.5deg]" },
+          { k: "unique songs", v: `${Math.round(d.listening_diversity * 100)}%`, s: "of your plays", accent: false, Icon: SketchFlower, tilt: "sm:rotate-[0.5deg]" },
+        ].map(({ k, v, s, accent, Icon, tilt }) => (
+          <Tile key={k} mood="paper" tilt={tilt} className="col-span-1 sm:col-span-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className={`${tileLabel} mb-0`}>{k}</p>
+              <Icon className="h-5 w-5 shrink-0 text-[var(--pop)] opacity-85" />
+            </div>
+            <p className={`display condensed text-[min(22cqw,4.5rem)] tnum ${accent ? "text-[var(--pop)]" : ""}`}>{v}</p>
+            <p className="mt-1 text-xs font-medium opacity-80 sm:text-sm">{s}</p>
           </Tile>
         ))}
 
         {(d.similar_users ?? []).length > 0 && (
           <Tile mood="paper" className="col-span-2 sm:col-span-6">
-            <p className={tileLabel}>music buddies</p>
-            <ul className="grid gap-3 @2xl:grid-cols-3">
+            <Sticker tilt={-8} className="hidden sm:block absolute -left-4 -top-5 z-20">
+              <StickerFlower className="h-13 w-13" />
+            </Sticker>
+            <div className="mb-2 flex items-center justify-between">
+              <p className={`${tileLabel} mb-0`}>music buddies</p>
+              <SketchHeart className="h-6 w-6 text-[var(--pop)]" />
+            </div>
+            <ul className="grid grid-cols-1 gap-3 @2xl:grid-cols-3">
               {(d.similar_users ?? []).slice(0, 3).map((b, i) => (
                 <li key={b.did} className="min-w-0">
-                  <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--rule)] bg-[var(--soft)] p-3 text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
+                  <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 rounded-xl border-2 border-[var(--rule)] bg-[var(--soft)] p-3 text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
                     {b.profile_picture ? (
-                      <img src={b.profile_picture} alt="" className="h-12 w-12 shrink-0 rounded-full border border-[var(--ink)] object-cover" />
+                      <img src={b.profile_picture} alt="" className="h-12 w-12 shrink-0 rounded-full border-2 border-[var(--ink)] object-cover" />
                     ) : (
-                      <span className="meta grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-xs font-bold text-[var(--bg)]">
+                      <span className="meta grid h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-[var(--ink)] bg-[var(--card)] text-xs font-bold">
                         {String(i + 1).padStart(2, "0")}
                       </span>
                     )}
@@ -593,27 +690,36 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
           </Tile>
         )}
 
-        <Tile mood="coral" className="col-span-2 sm:col-span-6">
+        <Tile mood="coral" tape="left-10 -rotate-2" tapeVariant="teal" tilt="sm:-rotate-[0.4deg]" className="col-span-2 sm:col-span-6">
+          <Sticker tilt={10} className="hidden sm:block absolute -right-4 -top-5 z-20">
+            <StickerHeartBadge className="h-14 w-15" />
+          </Sticker>
           <div className="grid gap-6 @3xl:grid-cols-[1.2fr_1fr] @3xl:items-end">
             <div>
-              <p className={tileLabel}>that's a wrap</p>
+              <div className="mb-2 flex items-center gap-2">
+                <p className={`${tileLabel} mb-0`}>
+                  <Handwritten delay={0.2}>that's a wrap</Handwritten>
+                </p>
+                <SketchHeart className="h-5 w-5 text-[var(--pop)]" />
+                <SketchSparkle className="h-5 w-5 text-[var(--pop)]" />
+              </div>
               <p className="display text-[min(10cqw,4.5rem)]">thanks for listening with us.</p>
               <p className="mt-4 text-lg font-medium">
                 —{" "}
-                <a className="font-hand text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer">
-                  Matt
+                <a className="text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer">
+                  <Handwritten delay={0.4}>Matt</Handwritten>
                 </a>{" "}
                 &{" "}
-                <a className="font-hand text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:k644h4rq5bjfzcetgsa6tuby" target="_blank" rel="noopener noreferrer">
-                  Natalie
+                <a className="text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:k644h4rq5bjfzcetgsa6tuby" target="_blank" rel="noopener noreferrer">
+                  <Handwritten delay={0.6}>Natalie</Handwritten>
                 </a>
               </p>
             </div>
             <div>
-              <p className={tileLabel}>save a card for bluesky</p>
+              <p className="font-hand mb-2 text-[1.35rem] leading-none text-[var(--pop)]">customize & save a card</p>
               <ShareRow actions={actions} />
               <div className="mt-4 flex flex-wrap items-center gap-4">
-                <a href={bskyIntent(handle)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg)]">
+                <a href={bskyIntent(handle)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--ink)] bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg)] shadow-[3px_3px_0_var(--shadow)]">
                   post on bluesky
                 </a>
                 <Link to="/global-wrapped/$year" params={{ year: String(YEAR) }} className="meta text-xs uppercase tracking-[0.12em] underline decoration-1 underline-offset-4">

@@ -22,12 +22,60 @@ pub mod models;
 pub mod og_image;
 pub mod wrapped;
 
+fn norm_title(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn score_mb_release(release: &serde_json::Value, release_name: Option<&str>) -> i32 {
+    let mut score = 0;
+    if let Some(rn) = release_name.map(norm_title).filter(|s| !s.is_empty()) {
+        if let Some(rt) = release
+            .get("title")
+            .and_then(|t| t.as_str())
+            .map(norm_title)
+            .filter(|s| !s.is_empty())
+        {
+            if rt == rn {
+                score += 100;
+            } else if rt.contains(&rn) || rn.contains(&rt) {
+                score += 40;
+            }
+        }
+    }
+    if release.get("status").and_then(|s| s.as_str()) == Some("Official") {
+        score += 30;
+    }
+    if let Some(rg) = release.get("release-group") {
+        match rg.get("primary-type").and_then(|p| p.as_str()) {
+            Some("Album") => score += 25,
+            Some("EP") => score += 15,
+            Some("Single") => score += 10,
+            _ => {}
+        }
+        let lower_name = release_name.map(|s| s.to_lowercase()).unwrap_or_default();
+        if let Some(sec) = rg.get("secondary-types").and_then(|s| s.as_array()) {
+            let is_comp = sec.iter().filter_map(|v| v.as_str()).any(|t| {
+                matches!(t, "Compilation" | "Live" | "Remix" | "DJ-mix")
+                    && !lower_name.contains(&t.to_lowercase())
+            });
+            if is_comp {
+                score -= 60;
+            }
+        }
+    }
+    score
+}
+
 async fn lookup_release_from_recording(
     client: &reqwest::Client,
     recording_mb_id: &str,
+    release_name: Option<&str>,
 ) -> Result<Option<String>, reqwest::Error> {
     let url = format!(
-        "https://musicbrainz.org/ws/2/recording/{}?fmt=json&inc=releases",
+        "https://musicbrainz.org/ws/2/recording/{}?fmt=json&inc=releases+release-groups",
         recording_mb_id
     );
 
@@ -45,10 +93,17 @@ async fn lookup_release_from_recording(
     let releases = data.get("releases").and_then(|r| r.as_array());
 
     if let Some(releases) = releases {
-        if let Some(first_release) = releases.first() {
-            if let Some(release_id) = first_release.get("id").and_then(|id| id.as_str()) {
-                return Ok(Some(release_id.to_string()));
-            }
+        let best = releases
+            .iter()
+            .filter_map(|r| {
+                r.get("id")
+                    .and_then(|id| id.as_str())
+                    .map(|id| (score_mb_release(r, release_name), id))
+            })
+            .max_by_key(|(s, _)| *s);
+
+        if let Some((_, release_id)) = best {
+            return Ok(Some(release_id.to_string()));
         }
     }
 
@@ -496,7 +551,13 @@ async fn get_global_wrapped(
 
                     if release_mb_id.is_none() {
                         if let Some(ref recording_mb_id) = metadata.recording_mb_id {
-                            match lookup_release_from_recording(&value, recording_mb_id).await {
+                            match lookup_release_from_recording(
+                                &value,
+                                recording_mb_id,
+                                metadata.release_name.as_deref(),
+                            )
+                            .await
+                            {
                                 Ok(Some(id)) => release_mb_id = Some(id),
                                 Ok(None) => {
                                     tracing::debug!(

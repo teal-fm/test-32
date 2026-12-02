@@ -123,7 +123,7 @@ export function useWrapped(handle: string): Load<WrappedData> {
             { notFound: true },
           );
         }
-        if (!res.ok) throw new Error("the year-in-music server hiccuped");
+        if (!res.ok) throw new Error("couldn't reach the year-in-music server");
         const data = (await res.json()) as WrappedData;
         if (!cancelled) setState({ status: "ready", data });
       } catch (err) {
@@ -198,30 +198,24 @@ export type Persona = {
   night: boolean;
 };
 
+const PERSONAS: readonly Persona[] = [
+  { name: "midnight drifter", blurb: "still wide awake past midnight with the queue still rolling.", night: true },
+  { name: "wee-hours regular", blurb: "listening when the rest of the timeline is dead asleep.", night: true },
+  { name: "dawn chaser", blurb: "up before the sun, first one hitting play.", night: true },
+  { name: "morning lark", blurb: "putting records on before the coffee even finishes.", night: false },
+  { name: "commute DJ", blurb: "turning the morning rush into your own soundtrack.", night: false },
+  { name: "day-shift regular", blurb: "easing into the day with headphones glued on.", night: false },
+  { name: "lunch-break listener", blurb: "loudest right through the middle of the day.", night: false },
+  { name: "daydreamer", blurb: "drifting through the afternoon slump with a good queue.", night: false },
+  { name: "golden-hour cruiser", blurb: "hitting peak volume right as the afternoon winds down.", night: false },
+  { name: "sunset listener", blurb: "soundtracking dinner and the walk home.", night: false },
+  { name: "prime-time spinner", blurb: "unwinding at night with the good stuff turned up.", night: false },
+  { name: "night owl", blurb: "most of your scrobbles landed after everyone else clocked out.", night: true },
+];
+
 function persona(peak: number): Persona {
-  if (peak >= 22 || peak < 5)
-    return {
-      name: "night owl",
-      blurb: "your music came alive after dark.",
-      night: true,
-    };
-  if (peak < 11)
-    return {
-      name: "early riser",
-      blurb: "first coffee, first song. every day.",
-      night: false,
-    };
-  if (peak < 17)
-    return {
-      name: "daydreamer",
-      blurb: "you soundtracked the middle of the day.",
-      night: false,
-    };
-  return {
-    name: "sunset listener",
-    blurb: "the day winds down, the volume goes up.",
-    night: false,
-  };
+  const bucket = Math.floor((((peak % 24) + 24) % 24) / 2);
+  return PERSONAS[bucket] ?? PERSONAS[0];
 }
 
 export function derive(d: WrappedData) {
@@ -271,17 +265,12 @@ export type Derived = ReturnType<typeof derive>;
 
 /** A fun yardstick for a pile of minutes. */
 export function minutesYardstick(minutes: number) {
-  const hours = minutes / 60;
-  if (hours >= 28) {
-    const n = Math.round(hours / 14);
-    return `enough to fly new york → tokyo ${n.toLocaleString()} time${n === 1 ? "" : "s"}, headphones on the whole way.`;
-  }
   if (minutes >= 240) {
-    const n = Math.round(minutes / 120);
-    return `that's ${n} feature-length films' worth of sound.`;
+    const albums = Math.round(minutes / 42);
+    return `about ${albums.toLocaleString()} full album${albums === 1 ? "" : "s"}, start to finish.`;
   }
   const n = Math.max(1, Math.round(minutes / 3.5));
-  return `that's about ${n} songs back to back. a strong start.`;
+  return `around ${n.toLocaleString()} track${n === 1 ? "" : "s"} so far.`;
 }
 
 export function fmtDuration(ms: number) {
