@@ -4,34 +4,103 @@ import {
   useReducedMotion,
   type HTMLMotionProps,
 } from "framer-motion";
+import { Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { bareMbid } from "./data";
 
-/* ───────────────────────── palette ───────────────────────── */
+/* ───────────────────────── palette + theme ───────────────────────── */
 
-export const MOODS = {
-  teal: { bg: "#10b3a3", ink: "#032b27", pop: "#fff36b" },
-  lilac: { bg: "#c9b6ff", ink: "#2a0f66", pop: "#ff5fa2" },
-  tangerine: { bg: "#ff7a2e", ink: "#2a0a00", pop: "#ffe2c4" },
-  lime: { bg: "#d7f75b", ink: "#183000", pop: "#2f5bff" },
-  pink: { bg: "#ff5fa2", ink: "#3a0020", pop: "#fff36b" },
-  cobalt: { bg: "#2f5bff", ink: "#f2efff", pop: "#d7f75b" },
-  night: { bg: "#17134a", ink: "#ece8ff", pop: "#ffcf4a" },
-  ink: { bg: "#0f2422", ink: "#e9fffb", pop: "#10b3a3" },
+export const LIGHT_MOODS = {
+  paper: { bg: "#f3efe6", ink: "#0c2220", pop: "#0b8a7e" },
+  teal: { bg: "#0f9b8e", ink: "#041d1a", pop: "#f2e54b" },
+  ink: { bg: "#0e201e", ink: "#f3efe6", pop: "#2dd4bf" },
+  yellow: { bg: "#f2e54b", ink: "#121c1a", pop: "#0a7a70" },
+  coral: { bg: "#e0563b", ink: "#1a0905", pop: "#f3efe6" },
 } as const;
 
-export type Mood = keyof typeof MOODS;
+export const DARK_MOODS = {
+  paper: { bg: "#0c1716", ink: "#efeae0", pop: "#2dd4bf" },
+  teal: { bg: "#0b3b36", ink: "#e8f7f5", pop: "#38e0ce" },
+  ink: { bg: "#060e0d", ink: "#f3efe6", pop: "#2dd4bf" },
+  yellow: { bg: "#1e1c0c", ink: "#f5e969", pop: "#2dd4bf" },
+  coral: { bg: "#2a120d", ink: "#f8d8d0", pop: "#ff7b61" },
+} as const;
 
-export function moodVars(mood: Mood): CSSProperties {
-  const m = MOODS[mood];
-  return {
-    "--bg": m.bg,
-    "--ink": m.ink,
-    "--pop": m.pop,
-    "--soft": `color-mix(in oklab, ${m.ink} 14%, ${m.bg})`,
-    background: m.bg,
-    color: m.ink,
-  } as CSSProperties;
+export type Mood = keyof typeof LIGHT_MOODS;
+
+export function moodProps(mood: Mood) {
+  return { "data-mood": mood } as const;
+}
+
+const THEME_KEY = "teal-wrapped-theme";
+const THEME_EVENT = "teal-theme-change";
+
+function readSystemDark(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function readEffectiveTheme(): "light" | "dark" {
+  if (typeof document === "undefined") return "light";
+  const attr = document.documentElement.dataset.theme;
+  if (attr === "light" || attr === "dark") return attr;
+  return readSystemDark() ? "dark" : "light";
+}
+
+// apply persisted theme immediately on client boot
+if (typeof window !== "undefined") {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") {
+      document.documentElement.dataset.theme = saved;
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+export function useTheme() {
+  const [theme, setTheme] = useState<"light" | "dark">(readEffectiveTheme);
+
+  useEffect(() => {
+    const sync = () => setTheme(readEffectiveTheme());
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", sync);
+    window.addEventListener(THEME_EVENT, sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      window.removeEventListener(THEME_EVENT, sync);
+    };
+  }, []);
+
+  const toggle = () => {
+    const next = readEffectiveTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // ignore storage access errors
+    }
+    window.dispatchEvent(new Event(THEME_EVENT));
+  };
+
+  return { theme, isDark: theme === "dark", toggle };
+}
+
+export function ThemeToggle({ className = "" }: { className?: string }) {
+  const { isDark, toggle } = useTheme();
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={isDark ? "switch to light mode" : "switch to dark mode"}
+      title={isDark ? "light mode" : "dark mode"}
+      data-interactive
+      className={`pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-current/40 transition-colors hover:bg-current/10 focus-visible:outline-2 focus-visible:outline-current ${className}`}
+    >
+      {isDark ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
+  );
 }
 
 /* ───────────────────────── motion ───────────────────────── */
@@ -85,7 +154,7 @@ export function Rise({
   );
 }
 
-/** Springy entrance for stickers: overshoots and settles at a tilt. */
+/** Springy entrance for sleeves/stamps: settles cleanly at a slight angle. */
 export function Pop({
   active,
   delay = 0,
@@ -106,48 +175,18 @@ export function Pop({
     <motion.div
       className={className}
       style={style}
-      initial={reduce ? { rotate: tilt } : { opacity: 0, scale: 0.2, rotate: tilt - 25 }}
+      initial={reduce ? { rotate: tilt } : { opacity: 0, scale: 0.9, rotate: tilt - 8 }}
       animate={
         active || reduce
           ? { opacity: 1, scale: 1, rotate: tilt }
-          : { opacity: 0, scale: 0.2, rotate: tilt - 25 }
+          : { opacity: 0, scale: 0.9, rotate: tilt - 8 }
       }
       transition={{
         type: "spring",
         stiffness: 260,
-        damping: 14,
+        damping: 20,
         delay: active ? delay : 0,
       }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/** Slow idle bob for decorative shapes. */
-export function Float({
-  className,
-  style,
-  children,
-  amount = 10,
-  duration = 5,
-  delay = 0,
-}: {
-  className?: string;
-  style?: CSSProperties;
-  children?: React.ReactNode;
-  amount?: number;
-  duration?: number;
-  delay?: number;
-}) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      aria-hidden
-      className={`pointer-events-none ${className ?? ""}`}
-      style={{ zIndex: -1, ...style }}
-      animate={reduce ? undefined : { y: [0, -amount, 0], rotate: [0, 6, 0] }}
-      transition={{ duration, repeat: Infinity, ease: "easeInOut", delay }}
     >
       {children}
     </motion.div>
@@ -208,53 +247,17 @@ export function CountUp({
   );
 }
 
-/* ───────────────────────── shapes ───────────────────────── */
+/* ───────────────────────── zine marks ───────────────────────── */
 
-export function Starburst({ className, points = 12 }: { className?: string; points?: number }) {
-  const d = Array.from({ length: points * 2 }, (_, i) => {
-    const r = i % 2 === 0 ? 50 : 36;
-    const a = (Math.PI * i) / points - Math.PI / 2;
-    return `${i ? "L" : "M"}${50 + r * Math.cos(a)} ${50 + r * Math.sin(a)}`;
-  }).join(" ");
+/** Marauder Display asterisk ornament used as the zine mark across slides. */
+export function ZineAsterisk({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <path d={`${d} Z`} fill="currentColor" />
-    </svg>
-  );
-}
-
-export function Sparkle({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <path
-        d="M50 0 C54 34 66 46 100 50 C66 54 54 66 50 100 C46 66 34 54 0 50 C34 46 46 34 50 0 Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-export function Blob({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <path
-        d="M78 14c12 9 20 26 17 42-3 17-15 33-31 39-17 6-37 1-50-12C1 70-3 49 6 33 15 17 34 6 51 5c10-1 20 2 27 9Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-export function Squiggle({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 120 24" className={className} aria-hidden fill="none">
-      <path
-        d="M2 12c8-10 16-10 24 0s16 10 24 0 16-10 24 0 16 10 24 0 16-10 20-4"
-        stroke="currentColor"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-    </svg>
+    <span
+      aria-hidden
+      className={`display pointer-events-none select-none leading-none ${className}`}
+    >
+      *
+    </span>
   );
 }
 
@@ -400,7 +403,7 @@ export function ArtistPhoto({
   if (!src || failed) {
     return (
       <div
-        className={`@container grid place-items-center bg-[var(--pop)] text-[var(--ink)] overflow-hidden ${className}`}
+        className={`@container grid place-items-center bg-[var(--soft)] text-[var(--ink)] border border-[var(--rule)] overflow-hidden ${className}`}
         style={style}
         role="img"
         aria-label={name}
@@ -441,7 +444,7 @@ export function LoadingScreen({ label }: { label?: string }) {
   return (
     <div
       className="grain relative min-h-dvh grid place-items-center px-6 overflow-hidden"
-      style={moodVars("teal")}
+      {...moodProps("paper")}
       role="status"
       aria-live="polite"
     >
@@ -450,13 +453,13 @@ export function LoadingScreen({ label }: { label?: string }) {
           {[0, 1, 2, 3, 4].map((b) => (
             <motion.span
               key={b}
-              className="w-4 rounded-full bg-[var(--ink)]"
+              className="w-3 rounded-sm bg-[var(--pop)]"
               animate={{ height: ["20%", "100%", "35%", "80%", "20%"] }}
               transition={{ duration: 1.1, repeat: Infinity, delay: b * 0.12, ease: "easeInOut" }}
             />
           ))}
         </div>
-        <p className="text-xl font-semibold text-center">
+        <p className="meta text-sm uppercase tracking-[0.12em] text-center">
           {label ?? LOADING_LINES[i]}…
         </p>
       </div>
@@ -474,13 +477,14 @@ export function ErrorScreen({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="grain relative isolate min-h-dvh grid place-items-center px-6 overflow-hidden" style={moodVars("tangerine")}>
-      <Float className="absolute -top-10 -right-10 w-56 text-[var(--pop)]">
-        <Starburst className="w-full" />
-      </Float>
-      <div className="relative max-w-md">
-        <p className="display text-7xl mb-6">{title}</p>
-        <p className="text-xl font-medium mb-8">{message}</p>
+    <div className="grain relative isolate min-h-dvh grid place-items-center px-6 overflow-hidden" {...moodProps("coral")}>
+      <div className="relative max-w-md border-t-2 border-[var(--ink)] pt-6">
+        <div className="mb-4 flex items-center justify-between">
+          <span className="meta text-xs uppercase tracking-[0.16em]">error log</span>
+          <ZineAsterisk className="text-4xl" />
+        </div>
+        <p className="display text-6xl mb-5">{title}</p>
+        <p className="text-lg font-medium mb-8">{message}</p>
         {children}
       </div>
     </div>

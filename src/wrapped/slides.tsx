@@ -16,17 +16,13 @@ import {
 import type { ShareKind } from "./share";
 import {
   ArtistPhoto,
-  Blob,
   CountUp,
   Cover,
   Disc,
-  Float,
-  moodVars,
+  moodProps,
   Pop,
   Rise,
-  Sparkle,
-  Squiggle,
-  Starburst,
+  ZineAsterisk,
   type Mood,
 } from "./ui";
 
@@ -75,7 +71,7 @@ export function SlideFrame({
   return (
     <div
       className={`grain @container relative isolate flex h-full w-full flex-col overflow-hidden ${className}`}
-      style={moodVars(mood)}
+      {...moodProps(mood)}
     >
       <div
         className={`relative z-10 mx-auto flex w-full flex-1 flex-col px-[max(1.25rem,6cqw)] ${
@@ -83,7 +79,7 @@ export function SlideFrame({
         } ${
           format === "stories"
             ? "max-w-[36rem] pt-[4.75rem] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-            : "max-w-6xl py-20"
+            : "max-w-6xl py-20 md:pr-14"
         }`}
       >
         {children}
@@ -95,7 +91,7 @@ export function SlideFrame({
 export function Kicker({ children, active, delay = 0 }: { children: ReactNode; active: boolean; delay?: number }) {
   return (
     <Rise active={active} delay={delay} y={12}>
-      <p className="mb-[min(5cqw,1.75rem)] inline-flex items-center gap-2 rounded-full border-2 border-current px-3.5 py-1 text-[0.8rem] font-bold uppercase tracking-[0.14em]">
+      <p className="meta mb-[min(3.5cqw,1.1rem)] text-[0.72rem] font-medium uppercase tracking-[0.18em] opacity-65">
         {children}
       </p>
     </Rise>
@@ -104,7 +100,7 @@ export function Kicker({ children, active, delay = 0 }: { children: ReactNode; a
 
 export function Lede({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <p className={`text-[min(6.2cqw,1.9rem)] font-semibold leading-[1.15] tracking-[-0.01em] text-balance ${className}`}>
+    <p className={`text-[min(5.8cqw,1.7rem)] font-medium leading-[1.2] tracking-[-0.01em] text-balance ${className}`}>
       {children}
     </p>
   );
@@ -112,7 +108,7 @@ export function Lede({ children, className = "" }: { children: ReactNode; classN
 
 export function Note({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <p className={`text-[min(4.4cqw,1.2rem)] font-medium leading-snug opacity-80 text-pretty ${className}`}>
+    <p className={`text-[min(4.2cqw,1.05rem)] font-normal leading-snug opacity-80 text-pretty ${className}`}>
       {children}
     </p>
   );
@@ -157,10 +153,10 @@ export function Btn({
   variant?: "solid" | "ghost";
   disabled?: boolean;
 }) {
-  const cls = `pointer-events-auto inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-[0.95rem] font-bold transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-current ${
+  const cls = `pointer-events-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[0.9rem] font-semibold transition-[transform,opacity,background-color] duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
     variant === "solid"
       ? "bg-[var(--ink)] text-[var(--bg)]"
-      : "border-2 border-current"
+      : "border border-current/50 hover:bg-current/10"
   }`;
   if (href)
     return (
@@ -180,36 +176,34 @@ export function Btn({
 function Intro({ d, handle, active, format }: SlideProps) {
   return (
     <SlideFrame mood="teal" format={format}>
-      <Float className="absolute -right-[12cqw] top-[16%] w-[42cqw] max-w-72 text-[var(--pop)]" duration={7}>
-        <Starburst className="w-full" points={14} />
-      </Float>
-      <Float className="absolute -left-[8cqw] bottom-[12%] w-[30cqw] max-w-52 text-[var(--soft)]" duration={9} delay={1}>
-        <Blob className="w-full" />
-      </Float>
-
-      <Kicker active={active}>teal.fm · year in music</Kicker>
+      <div className="flex items-center justify-between">
+        <Kicker active={active}>teal.fm · year in music</Kicker>
+        <Rise active={active} delay={0.2}>
+          <span className="font-hand text-[min(6.5cqw,1.8rem)] leading-none opacity-90">→ side a</span>
+        </Rise>
+      </div>
       <h1 className="display condensed relative">
-        <Rise active={active} delay={0.05} y={80} as="span" className="block text-[min(46cqw,22rem)]">
+        <Rise active={active} delay={0.05} y={80} as="span" className="block text-[min(42cqw,20rem)]">
           20
         </Rise>
-        <Rise active={active} delay={0.15} y={80} as="span" className="block text-[min(46cqw,22rem)] -mt-[0.08em] pl-[0.35em]">
+        <Rise active={active} delay={0.15} y={80} as="span" className="block text-[min(42cqw,20rem)] -mt-[0.06em] pl-[0.32em]">
           26
         </Rise>
-        <Pop active={active} delay={0.55} tilt={-8} className="absolute left-[50%] top-[38%] w-[30cqw] max-w-44">
+        <Pop active={active} delay={0.5} tilt={-6} className="absolute left-[54%] top-[36%] w-[26cqw] max-w-40">
           {d.profile_picture ? (
             <img src={d.profile_picture} alt="" className="sticker aspect-square w-full rounded-full object-cover" crossOrigin="anonymous" />
           ) : (
-            <Sparkle className="w-full text-[var(--pop)]" />
+            <ZineAsterisk className="block text-center text-[min(22cqw,7rem)] text-[var(--pop)]" />
           )}
         </Pop>
       </h1>
-      <Rise active={active} delay={0.4} className="mt-[min(6cqw,2rem)]">
+      <Rise active={active} delay={0.35} className="mt-[min(6cqw,2rem)]">
         <Lede>
-          hey <span className="rounded-md bg-[var(--ink)] px-1.5 text-[var(--bg)]">@{handle}</span>, let's rewind your year in sound.
+          hey <span className="meta rounded-md bg-[var(--ink)] px-2 py-0.5 text-[0.85em] text-[var(--bg)]">@{handle}</span>, let's rewind your year in sound.
         </Lede>
       </Rise>
-      <Rise active={active} delay={0.7} className="mt-auto pt-6">
-        <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em]">
+      <Rise active={active} delay={0.65} className="mt-auto pt-6">
+        <p className="meta flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em]">
           {format === "stories" || format === "recap" ? (
             <>
               tap to start
@@ -234,28 +228,28 @@ function Intro({ d, handle, active, format }: SlideProps) {
 function Minutes({ d, x, active, format }: SlideProps) {
   const minutes = Math.round(d.total_minutes);
   return (
-    <SlideFrame mood="lime" format={format}>
-      <Float className="absolute right-[6cqw] top-[18%] w-[18cqw] max-w-28 text-[var(--pop)]" duration={4}>
-        <Sparkle className="w-full" />
-      </Float>
-      <Kicker active={active}>time well spent</Kicker>
+    <SlideFrame mood="yellow" format={format}>
+      <div className="flex items-start justify-between">
+        <Kicker active={active}>time well spent</Kicker>
+        <ZineAsterisk className="text-[min(14cqw,4.5rem)] text-[var(--pop)]" />
+      </div>
       <Rise active={active} delay={0.1}>
         <Lede>you hit play and stayed for</Lede>
       </Rise>
       <Rise active={active} delay={0.2} y={60}>
-        <p className="display condensed my-[min(3cqw,1rem)] text-[min(30cqw,15rem)] break-all">
+        <p className="display condensed my-[min(3cqw,1rem)] text-[min(28cqw,14rem)] break-all">
           <CountUp value={minutes} active={active} duration={2.2} delay={0.2} />
         </p>
       </Rise>
       <Rise active={active} delay={0.35}>
-        <p className="display text-[min(13cqw,5.5rem)] -mt-[0.1em]">minutes</p>
+        <p className="display text-[min(12cqw,5rem)] -mt-[0.06em]">minutes</p>
       </Rise>
       <Rise active={active} delay={1.4} className="mt-[min(7cqw,2.5rem)] space-y-4">
         <div className="flex flex-wrap gap-2">
-          <span className="rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-sm font-bold text-[var(--bg)] tnum">
+          <span className="meta rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--bg)]">
             {Math.round(x.hours).toLocaleString()} hours
           </span>
-          <span className="rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-sm font-bold text-[var(--bg)] tnum">
+          <span className="meta rounded-full border border-[var(--ink)] px-3.5 py-1.5 text-xs font-medium">
             {x.days >= 1 ? `${x.days.toFixed(1)} full days` : `${plural(d.total_plays, "play")}`}
           </span>
         </div>
@@ -266,21 +260,21 @@ function Minutes({ d, x, active, format }: SlideProps) {
 }
 
 const BUBBLES = [
-  { x: 8, y: 6, s: 34, t: -6 },
-  { x: 58, y: 0, s: 26, t: 8 },
-  { x: 72, y: 34, s: 22, t: -10 },
-  { x: 36, y: 30, s: 28, t: 4 },
-  { x: 0, y: 46, s: 22, t: 10 },
-  { x: 52, y: 62, s: 26, t: -4 },
-  { x: 18, y: 72, s: 18, t: -12 },
-  { x: 80, y: 70, s: 16, t: 12 },
+  { x: 8, y: 6, s: 34, t: -4 },
+  { x: 58, y: 0, s: 26, t: 5 },
+  { x: 72, y: 34, s: 22, t: -6 },
+  { x: 36, y: 30, s: 28, t: 3 },
+  { x: 0, y: 46, s: 22, t: 6 },
+  { x: 52, y: 62, s: 26, t: -3 },
+  { x: 18, y: 72, s: 18, t: -7 },
+  { x: 80, y: 70, s: 16, t: 7 },
 ];
 
 function Discovery({ d, active, format }: SlideProps) {
   const artists = d.top_artists.slice(0, BUBBLES.length);
   const n = d.new_artists_count;
   return (
-    <SlideFrame mood="lilac" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>a well-stamped passport</Kicker>
       <div className="relative mb-[min(4cqw,1.5rem)] aspect-[1/0.78] w-full max-w-[34rem]">
         {artists.map((a, i) => {
@@ -300,7 +294,7 @@ function Discovery({ d, active, format }: SlideProps) {
         })}
       </div>
       <Rise active={active} delay={0.5}>
-        <p className="display condensed text-[min(26cqw,12rem)]">
+        <p className="display condensed text-[min(24cqw,11rem)] text-[var(--pop)]">
           <CountUp value={n} active={active} delay={0.5} />
         </p>
       </Rise>
@@ -325,14 +319,14 @@ function TopArtist({ d, active, format }: SlideProps) {
   const revealed = useBeat(active, 1500);
   const share = d.total_plays > 0 ? Math.round((a.plays / d.total_plays) * 100) : 0;
   return (
-    <SlideFrame mood="pink" format={format}>
+    <SlideFrame mood="coral" format={format}>
       <motion.div
         className="absolute inset-x-[max(1.25rem,6cqw)] top-1/2 -translate-y-1/2"
-        animate={{ opacity: revealed ? 0 : active ? 1 : 0, scale: revealed ? 0.9 : 1 }}
+        animate={{ opacity: revealed ? 0 : active ? 1 : 0, scale: revealed ? 0.94 : 1 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         aria-hidden={revealed}
       >
-        <p className="display text-[min(14cqw,6.5rem)] text-balance">
+        <p className="display text-[min(12cqw,5.5rem)] text-balance">
           and the artist you couldn't stop playing…
         </p>
       </motion.div>
@@ -340,41 +334,44 @@ function TopArtist({ d, active, format }: SlideProps) {
       <div className={revealed ? "" : "pointer-events-none"} aria-hidden={!revealed}>
         <Kicker active={revealed}>your #1 artist</Kicker>
         <div className="relative @2xl:flex @2xl:items-end @2xl:gap-10">
-          <Pop active={revealed} tilt={-4} className="relative w-[64cqw] max-w-[22rem] shrink-0">
-            <ArtistPhoto name={a.name} src={artistImage(a)} className="sticker aspect-square w-full rounded-[1.6rem]" />
-            <Pop active={revealed} delay={0.4} tilt={12} className="absolute -right-[10cqw] -top-[7cqw] w-[30cqw] max-w-40 text-[var(--pop)] @2xl:-right-16 @2xl:-top-10">
-              <Starburst className="w-full" />
-              <span className="absolute inset-0 grid place-items-center text-center text-[min(5cqw,1.4rem)] font-extrabold leading-none text-[var(--ink)]">
-                {share}%<br />
-                <span className="text-[0.6em] font-bold">of plays</span>
-              </span>
+          <Pop active={revealed} tilt={-2} className="relative w-[60cqw] max-w-[20rem] shrink-0">
+            <ArtistPhoto name={a.name} src={artistImage(a)} className="sticker aspect-square w-full rounded-2xl" />
+            <Pop
+              active={revealed}
+              delay={0.4}
+              tilt={6}
+              className="absolute -right-4 -top-4 flex h-[22cqw] max-h-24 w-[22cqw] max-w-24 flex-col items-center justify-center rounded-full border-2 border-[var(--bg)] bg-[var(--ink)] text-center text-[var(--bg)] shadow-md @2xl:-right-7 @2xl:-top-6"
+            >
+              <span className="display text-[min(6.5cqw,1.75rem)] leading-none tnum">{share}%</span>
+              <span className="meta mt-0.5 text-[min(2.6cqw,0.65rem)] uppercase tracking-[0.08em] opacity-85">of plays</span>
             </Pop>
           </Pop>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <Rise active={revealed} delay={0.2} y={40}>
-              <h2 className="display mt-[min(6cqw,2rem)] break-words" style={{ fontSize: fit(a.name, 20, 9) }}>
+              <h2 className="display mt-[min(6cqw,2rem)] break-words" style={{ fontSize: fit(a.name, 18, 8.5) }}>
                 {a.name}
               </h2>
             </Rise>
             <Rise active={revealed} delay={0.45} className="mt-4 flex gap-6 tnum">
               <div>
-                <p className="display text-[min(11cqw,4rem)]">
+                <p className="display text-[min(10cqw,3.75rem)]">
                   <CountUp value={Math.round(a.minutes / 60)} active={revealed} delay={0.4} />
                 </p>
-                <p className="text-sm font-bold uppercase tracking-[0.12em]">hours</p>
+                <p className="meta text-xs uppercase tracking-[0.14em] opacity-80">hours</p>
               </div>
               <div>
-                <p className="display text-[min(11cqw,4rem)]">
+                <p className="display text-[min(10cqw,3.75rem)]">
                   <CountUp value={a.plays} active={revealed} delay={0.5} />
                 </p>
-                <p className="text-sm font-bold uppercase tracking-[0.12em]">plays</p>
+                <p className="meta text-xs uppercase tracking-[0.14em] opacity-80">plays</p>
               </div>
             </Rise>
             {a.top_track && (
               <Rise active={revealed} delay={0.8} className="mt-5">
                 <Note>
-                  on repeat: <span className="font-extrabold opacity-100">{a.top_track}</span>
-                  {a.top_track_plays ? `, ${plural(a.top_track_plays, "time")}` : ""}.
+                  <span className="font-hand mr-1.5 text-[1.45em] leading-none">→ on repeat:</span>
+                  <span className="font-semibold opacity-100">{a.top_track}</span>
+                  {a.top_track_plays ? <span className="meta text-[0.85em]"> ({plural(a.top_track_plays, "time")})</span> : null}.
                 </Note>
               </Rise>
             )}
@@ -387,8 +384,8 @@ function TopArtist({ d, active, format }: SlideProps) {
 
 function RowNum({ n }: { n: number }) {
   return (
-    <span className="display condensed w-[2ch] shrink-0 text-right text-[min(10cqw,3.25rem)] tnum">
-      {n}
+    <span className="meta w-[2.5ch] shrink-0 text-right text-[min(5cqw,1.25rem)] font-bold text-[var(--pop)]">
+      {String(n).padStart(2, "0")}
     </span>
   );
 }
@@ -396,19 +393,19 @@ function RowNum({ n }: { n: number }) {
 function Rotation({ d, active, format }: SlideProps) {
   const rows = d.top_artists.slice(1, 5);
   return (
-    <SlideFrame mood="tangerine" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>heavy rotation</Kicker>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(6cqw,2rem)] text-[min(14cqw,6rem)]">the rest of your top five</h2>
+        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5rem)]">the rest of your top five</h2>
       </Rise>
-      <ol className="space-y-[min(3.5cqw,1rem)]">
+      <ol className="space-y-[min(3cqw,0.9rem)]">
         {rows.map((a, i) => (
-          <Rise as="li" key={a.name} active={active} delay={0.2 + i * 0.12} y={20} className="flex items-center gap-[min(4cqw,1.25rem)] border-b-2 border-[var(--soft)] pb-[min(3.5cqw,1rem)]">
+          <Rise as="li" key={a.name} active={active} delay={0.2 + i * 0.12} y={20} className="flex items-center gap-[min(4cqw,1.25rem)] border-b border-[var(--rule)] pb-[min(3cqw,0.9rem)]">
             <RowNum n={i + 2} />
-            <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-[16cqw] max-w-20 shrink-0 rounded-full border-[3px] border-white" />
+            <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-[14cqw] max-w-16 shrink-0 rounded-xl border border-[var(--rule)]" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[min(6.6cqw,2rem)] font-extrabold leading-tight tracking-[-0.02em]">{a.name}</p>
-              <p className="text-[min(3.8cqw,1rem)] font-semibold opacity-75 tnum">
+              <p className="truncate text-[min(5.6cqw,1.55rem)] font-semibold leading-tight tracking-[-0.015em]">{a.name}</p>
+              <p className="meta text-[min(3.4cqw,0.85rem)] opacity-75">
                 {plural(a.plays, "play")} · {Math.round(a.minutes / 60).toLocaleString()} hrs
               </p>
             </div>
@@ -424,10 +421,10 @@ function TopTrack({ d, active, format }: SlideProps) {
   const reduce = useReducedMotion();
   const every = t.plays > 0 ? 365 / t.plays : 0;
   return (
-    <SlideFrame mood="cobalt" format={format}>
+    <SlideFrame mood="ink" format={format}>
       <Kicker active={active}>song of the year</Kicker>
       <div className="@2xl:flex @2xl:items-center @2xl:gap-12">
-        <div className="relative mb-[min(8cqw,2.5rem)] w-[62cqw] max-w-[22rem] shrink-0 @2xl:mb-0 @2xl:mr-[calc(min(62cqw,22rem)*0.36)]">
+        <div className="relative mb-[min(8cqw,2.5rem)] w-[58cqw] max-w-[20rem] shrink-0 @2xl:mb-0 @2xl:mr-[calc(min(58cqw,20rem)*0.36)]">
           <motion.div
             className="absolute inset-0"
             initial={{ x: 0 }}
@@ -442,13 +439,13 @@ function TopTrack({ d, active, format }: SlideProps) {
               <Disc className="h-full w-full text-[var(--pop)]" />
             </motion.div>
           </motion.div>
-          <Pop active={active} tilt={-3} className="relative">
+          <Pop active={active} tilt={-2} className="relative">
             <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} className="sticker aspect-square w-full rounded-xl" />
           </Pop>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <Rise active={active} delay={0.3} y={40}>
-            <h2 className="display break-words" style={{ fontSize: fit(t.title, 17, 8.5) }}>
+            <h2 className="display break-words" style={{ fontSize: fit(t.title, 16, 8) }}>
               {t.title}
             </h2>
           </Rise>
@@ -459,10 +456,10 @@ function TopTrack({ d, active, format }: SlideProps) {
             </Lede>
           </Rise>
           <Rise active={active} delay={0.9} className="mt-[min(6cqw,2rem)] flex items-baseline gap-3">
-            <span className="display condensed text-[min(20cqw,7rem)] text-[var(--pop)]">
+            <span className="display condensed text-[min(18cqw,6.5rem)] text-[var(--pop)]">
               <CountUp value={t.plays} active={active} delay={0.9} />
             </span>
-            <span className="text-lg font-bold">plays</span>
+            <span className="meta text-sm uppercase tracking-[0.12em]">plays</span>
           </Rise>
           <Rise active={active} delay={1.3}>
             <Note>
@@ -480,21 +477,21 @@ function TopTrack({ d, active, format }: SlideProps) {
 function OnRepeat({ d, active, format }: SlideProps) {
   const rows = d.top_tracks.slice(1, 10);
   return (
-    <SlideFrame mood="ink" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>on repeat</Kicker>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(5cqw,1.75rem)] text-[min(12cqw,5.5rem)]">your top ten, continued</h2>
+        <h2 className="display mb-[min(5cqw,1.75rem)] text-[min(11cqw,4.75rem)]">your top ten, continued</h2>
       </Rise>
-      <ol className="grid gap-[min(2.4cqw,0.75rem)] @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:grid-rows-5 @3xl:gap-x-10">
+      <ol className="grid gap-[min(2.2cqw,0.65rem)] @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:grid-rows-5 @3xl:gap-x-10">
         {rows.map((t, i) => (
-          <Rise as="li" key={`${t.title}-${t.artist}`} active={active} delay={0.12 + i * 0.07} y={16} className="flex items-center gap-[min(3.4cqw,1rem)]">
-            <span className="display condensed w-[2ch] shrink-0 text-right text-[min(7.5cqw,2.4rem)] text-[var(--pop)] tnum">{i + 2}</span>
-            <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} className="aspect-square w-[11cqw] max-w-14 shrink-0 rounded-md" />
+          <Rise as="li" key={`${t.title}-${t.artist}`} active={active} delay={0.12 + i * 0.07} y={16} className="flex items-center gap-[min(3.2cqw,0.9rem)] border-b border-[var(--rule)] pb-2">
+            <span className="meta w-[2.5ch] shrink-0 text-right text-[min(4.2cqw,1rem)] font-bold text-[var(--pop)]">{String(i + 2).padStart(2, "0")}</span>
+            <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} className="aspect-square w-[10cqw] max-w-12 shrink-0 rounded-md border border-[var(--rule)]" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[min(4.6cqw,1.3rem)] font-extrabold leading-tight">{t.title}</p>
-              <p className="truncate text-[min(3.6cqw,0.95rem)] font-medium opacity-70">{t.artist}</p>
+              <p className="truncate text-[min(4.4cqw,1.15rem)] font-semibold leading-tight">{t.title}</p>
+              <p className="truncate text-[min(3.4cqw,0.85rem)] opacity-70">{t.artist}</p>
             </div>
-            <span className="shrink-0 text-[min(3.8cqw,1rem)] font-bold tnum opacity-80">{t.plays}×</span>
+            <span className="meta shrink-0 text-[min(3.5cqw,0.85rem)] opacity-80">{t.plays}×</span>
           </Rise>
         ))}
       </ol>
@@ -505,24 +502,24 @@ function OnRepeat({ d, active, format }: SlideProps) {
 function BigThree({ d, x, active, format }: SlideProps) {
   const top = d.top_artists.slice(0, 3);
   const segs = top.map((a) => (d.total_minutes > 0 ? (a.minutes / d.total_minutes) * 100 : 0));
-  const colors = ["var(--ink)", "var(--pop)", "#fff"];
+  const colors = ["var(--ink)", "var(--pop)", "color-mix(in oklab, var(--ink) 40%, var(--bg))"];
   const names =
     top.length === 3
       ? `${top[0].name}, ${top[1].name} and ${top[2].name}`
       : top.map((a) => a.name).join(" and ");
   return (
-    <SlideFrame mood="lilac" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>the big {top.length === 3 ? "three" : top.length === 2 ? "two" : "one"}</Kicker>
       <Rise active={active} delay={0.1} y={60}>
-        <p className="display condensed text-[min(44cqw,20rem)] tnum">
+        <p className="display condensed text-[min(40cqw,18rem)] tnum">
           <CountUp value={x.top3Share} active={active} />
-          <span className="text-[0.5em]">%</span>
+          <span className="text-[0.5em] text-[var(--pop)]">%</span>
         </p>
       </Rise>
       <Rise active={active} delay={0.3}>
         <Lede>of everything you played went to {names}.</Lede>
       </Rise>
-      <div className="mt-[min(7cqw,2.5rem)] flex h-[min(12cqw,4rem)] w-full overflow-hidden rounded-full bg-[var(--soft)]" role="img" aria-label={`top artists share: ${x.top3Share}%`}>
+      <div className="mt-[min(7cqw,2.5rem)] flex h-[min(10cqw,3.25rem)] w-full overflow-hidden rounded-full border border-[var(--rule)] bg-[var(--soft)]" role="img" aria-label={`top artists share: ${x.top3Share}%`}>
         {segs.map((s, i) => (
           <motion.div
             key={i}
@@ -551,20 +548,12 @@ function Clock({ x, active, format }: SlideProps) {
   const max = Math.max(1, ...x.localHours);
   const R0 = 26;
   const R1 = 48;
+  const mood: Mood = x.persona.night ? "ink" : "paper";
   return (
-    <SlideFrame mood={x.persona.night ? "night" : "tangerine"} format={format}>
-      {x.persona.night && (
-        <>
-          {[12, 30, 70, 84, 55].map((l, i) => (
-            <Float key={i} className="absolute w-3 text-[var(--pop)]" style={{ left: `${l}%`, top: `${10 + i * 7}%` }} duration={3 + i} amount={4}>
-              <Sparkle className="w-full" />
-            </Float>
-          ))}
-        </>
-      )}
+    <SlideFrame mood={mood} format={format}>
       <Kicker active={active}>your listening clock</Kicker>
-      <div className="@2xl:flex @2xl:items-center @2xl:gap-12">
-        <Rise active={active} delay={0.1} className="mx-auto mb-[min(6cqw,2rem)] w-[78cqw] max-w-[24rem] shrink-0 @2xl:mx-0">
+      <div className="@2xl:flex @2xl:items-center @2xl:gap-10">
+        <Rise active={active} delay={0.1} className="mx-auto mb-[min(6cqw,2rem)] w-[72cqw] max-w-[21rem] shrink-0 @2xl:mx-0">
           <svg viewBox="0 0 100 100" className="w-full overflow-visible" role="img" aria-label={`plays by hour, peaking at ${hourLabel(x.peakHour, true)}`}>
             <circle cx="50" cy="50" r={R0 - 3} fill="var(--soft)" />
             {x.localHours.map((v, h) => {
@@ -577,7 +566,7 @@ function Clock({ x, active, format }: SlideProps) {
                   x1={50 + R0 * Math.cos(a)}
                   y1={50 + R0 * Math.sin(a)}
                   stroke={peak ? "var(--pop)" : "currentColor"}
-                  strokeWidth={peak ? 4.2 : 3.2}
+                  strokeWidth={peak ? 4.2 : 3}
                   strokeLinecap="round"
                   initial={{ x2: 50 + R0 * Math.cos(a), y2: 50 + R0 * Math.sin(a) }}
                   animate={
@@ -592,21 +581,21 @@ function Clock({ x, active, format }: SlideProps) {
             {[0, 6, 12, 18].map((h) => {
               const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
               return (
-                <text key={h} x={50 + 15 * Math.cos(a)} y={50 + 15 * Math.sin(a)} textAnchor="middle" dominantBaseline="central" fontSize="5" fontWeight="700" fill="currentColor" opacity=".7">
+                <text key={h} x={50 + 15 * Math.cos(a)} y={50 + 15 * Math.sin(a)} textAnchor="middle" dominantBaseline="central" fontSize="5" fontWeight="600" fontFamily="var(--font-mono)" fill="currentColor" opacity=".75">
                   {hourLabel(h)}
                 </text>
               );
             })}
           </svg>
         </Rise>
-        <div>
+        <div className="min-w-0 flex-1">
           <Rise active={active} delay={0.6}>
-            <p className="text-sm font-bold uppercase tracking-[0.14em] opacity-80">you're a</p>
-            <h2 className="display text-[min(17cqw,7.5rem)]">{x.persona.name}</h2>
+            <p className="meta text-xs uppercase tracking-[0.14em] opacity-75">you're a</p>
+            <h2 className="display mt-1 break-words text-[min(14cqw,5.5rem)]">{x.persona.name}</h2>
           </Rise>
           <Rise active={active} delay={0.9} className="mt-3">
             <Lede>
-              {x.persona.blurb} peak hour: <span className="text-[var(--pop)]">{hourLabel(x.peakHour, true)}</span>.
+              {x.persona.blurb} peak hour: <span className="meta text-[0.9em] text-[var(--pop)]">{hourLabel(x.peakHour, true)}</span>.
             </Lede>
           </Rise>
         </div>
@@ -621,28 +610,30 @@ function Months({ x, active, format }: SlideProps) {
     <SlideFrame mood="teal" format={format}>
       <Kicker active={active}>month by month</Kicker>
       <Rise active={active} delay={0.05}>
-        <h2 className="display text-[min(15cqw,7rem)]">
-          <span className="text-[var(--pop)] [paint-order:stroke] [-webkit-text-stroke:0.06em_var(--ink)]">{MONTHS[x.peakMonth]}</span>
+        <h2 className="display text-[min(13cqw,6rem)]">
+          <span className="text-[var(--pop)]">{MONTHS[x.peakMonth]}</span>
           <br />
           went the hardest.
         </h2>
       </Rise>
-      <div className="mt-[min(8cqw,3rem)] flex h-[min(52cqw,18rem)] items-end gap-[1.4%]" role="img" aria-label={`plays by month, peaking in ${MONTHS[x.peakMonth]}`}>
+      <div className="mt-[min(8cqw,3rem)] flex h-[min(48cqw,17rem)] items-end gap-[1.4%]" role="img" aria-label={`plays by month, peaking in ${MONTHS[x.peakMonth]}`}>
         {x.months.map((v, i) => (
           <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
             <motion.div
-              className="w-full rounded-t-[0.6rem] rounded-b-sm"
+              className="w-full rounded-t-md rounded-b-xs"
               style={{ background: i === x.peakMonth ? "var(--pop)" : "var(--ink)" }}
               initial={{ height: 0 }}
               animate={{ height: active ? `${Math.max(2, (v / max) * 100)}%` : 0 }}
               transition={{ duration: 0.8, delay: 0.25 + i * 0.05, ease: [0.22, 1, 0.36, 1] }}
             />
-            <span className="text-[min(3.2cqw,0.85rem)] font-bold">{MONTHS[i][0]}</span>
+            <span className="meta text-[min(3.2cqw,0.8rem)] uppercase">{MONTHS[i][0]}</span>
           </div>
         ))}
       </div>
       <Rise active={active} delay={1} className="mt-5">
-        <Note>{plural(x.months[x.peakMonth], "play")} in {MONTHS[x.peakMonth]} alone.</Note>
+        <Note>
+          <span className="meta font-medium">{plural(x.months[x.peakMonth], "play")}</span> in {MONTHS[x.peakMonth]} alone.
+        </Note>
       </Rise>
     </SlideFrame>
   );
@@ -658,22 +649,22 @@ function Week({ d, active, format }: SlideProps) {
   else if (diff > 0) line = `weekends are when you really dig in: ${diff}% more listening.`;
   else line = `weekdays are your lock-in zone: ${Math.round(((wd - we) / Math.max(we, 0.01)) * 100) > 999 ? "way" : `${Math.round(((wd - we) / Math.max(we, 0.01)) * 100)}%`} more than weekends.`;
   return (
-    <SlideFrame mood="pink" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>weekday vs weekend</Kicker>
-      <div className="grid grid-cols-2 gap-[min(6cqw,2rem)]">
+      <div className="grid grid-cols-2 gap-[min(6cqw,2rem)] border-t border-[var(--rule)] pt-6">
         {[
           { label: "weekdays", v: wd },
           { label: "weekends", v: we },
         ].map((s, i) => (
           <Rise key={s.label} active={active} delay={0.1 + i * 0.15} y={50}>
-            <p className="display condensed text-[min(30cqw,12rem)] tnum">
+            <p className="display condensed text-[min(28cqw,11rem)] tnum">
               <CountUp value={s.v} decimals={1} active={active} delay={0.15 + i * 0.15} />
             </p>
-            <p className="text-[min(4.4cqw,1.2rem)] font-bold">hrs / day on {s.label}</p>
+            <p className="meta text-[min(3.8cqw,0.95rem)] opacity-80">hrs / day on {s.label}</p>
           </Rise>
         ))}
       </div>
-      <div className="mt-[min(8cqw,3rem)] flex h-5 w-full overflow-hidden rounded-full bg-[var(--soft)]">
+      <div className="mt-[min(8cqw,3rem)] flex h-4 w-full overflow-hidden rounded-full border border-[var(--rule)] bg-[var(--soft)]">
         <motion.div className="h-full bg-[var(--ink)]" initial={{ width: 0 }} animate={{ width: active ? `${(wd / total) * 100}%` : 0 }} transition={{ duration: 1, delay: 0.6, ease: [0.22, 1, 0.36, 1] }} />
         <motion.div className="h-full bg-[var(--pop)]" initial={{ width: 0 }} animate={{ width: active ? `${(we / total) * 100}%` : 0 }} transition={{ duration: 1, delay: 0.8, ease: [0.22, 1, 0.36, 1] }} />
       </div>
@@ -689,13 +680,13 @@ function Streak({ d, x, active, format }: SlideProps) {
   const days = Array.from({ length: 371 }, (_, i) => new Date(start.getTime() + i * 864e5)).filter((dt) => dt.getUTCFullYear() === d.year);
   const offset = (start.getUTCDay() + 6) % 7; // monday-first
   return (
-    <SlideFrame mood="lime" format={format}>
+    <SlideFrame mood="yellow" format={format}>
       <Kicker active={active}>consistency</Kicker>
       <Rise active={active} delay={0.1} y={60} className="flex items-end gap-3">
-        <span className="display condensed text-[min(40cqw,18rem)] tnum">
+        <span className="display condensed text-[min(36cqw,16rem)] tnum">
           <CountUp value={d.longest_streak} active={active} />
         </span>
-        <span className="display mb-[0.6em] text-[min(10cqw,4rem)]">
+        <span className="display mb-[0.55em] text-[min(9cqw,3.5rem)]">
           day
           <br />
           streak
@@ -727,14 +718,14 @@ function Streak({ d, x, active, format }: SlideProps) {
                 y={row * 6}
                 width="5"
                 height="5"
-                rx="1.4"
+                rx="1.2"
                 fill={plays ? "var(--ink)" : "var(--soft)"}
                 opacity={plays ? 0.35 + 0.65 * Math.min(1, t * 1.6) : 1}
               />
             );
           })}
         </svg>
-        <p className="mt-3 text-[min(4cqw,1.05rem)] font-bold tnum">
+        <p className="meta mt-3 text-[min(3.6cqw,0.95rem)]">
           music on {d.days_active.toLocaleString()} days of {d.year}
         </p>
       </Rise>
@@ -746,16 +737,16 @@ function Marathon({ d, active, format }: SlideProps) {
   const h = Math.floor(d.longest_session_minutes / 60);
   const m = Math.round(d.longest_session_minutes % 60);
   return (
-    <SlideFrame mood="cobalt" format={format}>
-      <Float className="absolute -right-[10cqw] bottom-[10%] w-[50cqw] max-w-80 text-[var(--pop)] opacity-90" duration={8}>
-        <Squiggle className="w-full" />
-      </Float>
-      <Kicker active={active}>marathon mode</Kicker>
+    <SlideFrame mood="ink" format={format}>
+      <div className="flex items-start justify-between">
+        <Kicker active={active}>marathon mode</Kicker>
+        <ZineAsterisk className="text-[min(14cqw,4.5rem)] text-[var(--pop)]" />
+      </div>
       <Rise active={active} delay={0.1}>
         <Lede>your longest listening session ran</Lede>
       </Rise>
       <Rise active={active} delay={0.25} y={60}>
-        <p className="display condensed my-2 text-[min(32cqw,15rem)] tnum">
+        <p className="display condensed my-2 text-[min(30cqw,14rem)] tnum">
           {h > 0 && (
             <>
               <CountUp value={h} active={active} delay={0.3} />
@@ -766,7 +757,7 @@ function Marathon({ d, active, format }: SlideProps) {
           <span className="text-[0.45em] text-[var(--pop)]">m</span>
         </p>
       </Rise>
-      <Rise active={active} delay={0.9}>
+      <Rise active={active} delay={0.9} className="border-t border-[var(--rule)] pt-4">
         <Lede>
           {d.longest_session_minutes >= 300
             ? "no breaks. no skips. just vibes, for hours."
@@ -784,13 +775,13 @@ function Marathon({ d, active, format }: SlideProps) {
 function DeepCuts({ d, active, format }: SlideProps) {
   const div = Math.round(d.listening_diversity * 100);
   return (
-    <SlideFrame mood="tangerine" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>deep cuts</Kicker>
-      <div className="grid gap-[min(9cqw,3rem)] @3xl:grid-cols-2">
+      <div className="grid gap-[min(9cqw,3rem)] border-t border-[var(--rule)] pt-6 @3xl:grid-cols-2">
         <Rise active={active} delay={0.1}>
-          <p className="text-sm font-bold uppercase tracking-[0.14em]">average song length</p>
-          <p className="display condensed text-[min(30cqw,10rem)] tnum">{fmtDuration(d.avg_track_length_ms)}</p>
-          <Note>
+          <p className="meta text-xs uppercase tracking-[0.14em] opacity-75">average song length</p>
+          <p className="display condensed mt-1 text-[min(28cqw,9rem)] tnum">{fmtDuration(d.avg_track_length_ms)}</p>
+          <Note className="mt-2">
             {d.avg_track_length_ms > 300000
               ? "long-time 'abolish the 2 minute song' advocate."
               : d.avg_track_length_ms > 210000
@@ -799,11 +790,11 @@ function DeepCuts({ d, active, format }: SlideProps) {
           </Note>
         </Rise>
         <Rise active={active} delay={0.45}>
-          <p className="text-sm font-bold uppercase tracking-[0.14em]">unique songs</p>
-          <p className="display condensed text-[min(30cqw,10rem)] tnum">
+          <p className="meta text-xs uppercase tracking-[0.14em] opacity-75">unique songs</p>
+          <p className="display condensed mt-1 text-[min(28cqw,9rem)] text-[var(--pop)] tnum">
             <CountUp value={div} active={active} delay={0.5} />%
           </p>
-          <Note>
+          <Note className="mt-2">
             {d.listening_diversity > 0.7
               ? "crate digger. did you find something good?"
               : d.listening_diversity > 0.4
@@ -820,27 +811,27 @@ function Buddies({ d, active, format }: SlideProps) {
   const buddies = (d.similar_users ?? []).slice(0, 3);
   const tags = ["music twin", "taste buddy", "same wavelength"];
   return (
-    <SlideFrame mood="teal" format={format}>
+    <SlideFrame mood="paper" format={format}>
       <Kicker active={active}>music buddies</Kicker>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(6cqw,2rem)] text-[min(13cqw,6rem)]">you're not listening alone.</h2>
+        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5.25rem)]">you're not listening alone.</h2>
       </Rise>
       <ul className="grid grid-cols-1 gap-[min(3.5cqw,1rem)] @3xl:grid-cols-3">
         {buddies.map((b, i) => (
-          <Rise as="li" key={b.did} active={active} delay={0.25 + i * 0.15} y={24} className="min-w-0 rounded-[1.4rem] bg-[var(--ink)] p-[min(4cqw,1.25rem)] text-[var(--bg)]">
-            <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="pointer-events-auto flex items-center gap-3 hover:opacity-85" data-interactive>
+          <Rise as="li" key={b.did} active={active} delay={0.25 + i * 0.15} y={24} className="min-w-0 rounded-2xl border border-[var(--rule)] bg-[var(--soft)] p-[min(4cqw,1.25rem)] text-[var(--ink)]">
+            <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="pointer-events-auto flex min-w-0 items-center gap-3 hover:opacity-80" data-interactive>
               {b.profile_picture ? (
-                <img src={b.profile_picture} alt="" className="aspect-square w-12 shrink-0 rounded-full border-2 border-[var(--bg)] object-cover" />
+                <img src={b.profile_picture} alt="" className="aspect-square w-12 shrink-0 rounded-full border border-[var(--ink)] object-cover" />
               ) : (
-                <span className="grid aspect-square w-12 shrink-0 place-items-center rounded-full bg-[var(--pop)] text-lg font-extrabold text-[var(--ink)]">{i + 1}</span>
+                <span className="meta grid aspect-square w-12 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-sm font-bold text-[var(--bg)]">{String(i + 1).padStart(2, "0")}</span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[min(4.6cqw,1.15rem)] font-extrabold">{buddyName(b)}</span>
-                <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[var(--pop)]">{tags[i]}</span>
+                <span className="block truncate text-[min(4.4cqw,1.1rem)] font-semibold">{buddyName(b)}</span>
+                <span className="meta block text-[11px] uppercase tracking-[0.12em] text-[var(--pop)]">{tags[i]}</span>
               </span>
             </a>
             {b.shared_artists.length > 0 && (
-              <p className="mt-3 text-[min(3.8cqw,0.95rem)] font-medium leading-snug opacity-90">
+              <p className="mt-3 text-[min(3.6cqw,0.9rem)] leading-snug opacity-85">
                 you both love {b.shared_artists.slice(0, 3).join(", ")}
                 {b.shared_artist_count > 3 ? ` + ${b.shared_artist_count - 3} more` : ""}.
               </p>
@@ -879,11 +870,11 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
   return (
     <SlideFrame mood="ink" format={format} align="start">
       <Rise active={active} className="flex items-center gap-3">
-        {d.profile_picture && <img src={d.profile_picture} alt="" className="aspect-square w-11 rounded-full border-2 border-[var(--pop)] object-cover" />}
-        <p className="min-w-0 truncate text-[min(4.4cqw,1.1rem)] font-bold">@{handle}</p>
+        {d.profile_picture && <img src={d.profile_picture} alt="" className="aspect-square w-10 rounded-full border-2 border-[var(--pop)] object-cover" />}
+        <p className="meta min-w-0 truncate text-[min(4cqw,1rem)]">@{handle}</p>
       </Rise>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mt-[min(4cqw,1.25rem)] text-[min(15cqw,7rem)] text-balance">
+        <h2 className="display mt-[min(4cqw,1.25rem)] text-[min(13cqw,6rem)] text-balance">
           your <span className="text-[var(--pop)]">{d.year}</span>, wrapped up
         </h2>
       </Rise>
@@ -893,11 +884,11 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
           { title: "top songs", rows: d.top_tracks.slice(0, 5).map((t) => t.title) },
         ].map((col, ci) => (
           <Rise key={col.title} active={active} delay={0.15 + ci * 0.1}>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[var(--pop)]">{col.title}</p>
+            <p className="meta mb-2 text-xs uppercase tracking-[0.14em] text-[var(--pop)]">{col.title}</p>
             <ol className="space-y-1">
               {col.rows.map((r, i) => (
-                <li key={r + i} className="flex gap-2 text-[min(4.3cqw,1.2rem)] font-bold leading-tight">
-                  <span className="w-[1.2ch] shrink-0 opacity-60 tnum">{i + 1}</span>
+                <li key={r + i} className="flex items-baseline gap-2 text-[min(4.2cqw,1.1rem)] font-medium leading-tight">
+                  <span className="meta w-[1.4ch] shrink-0 text-xs opacity-60">{i + 1}</span>
                   <span className="min-w-0 truncate">{r}</span>
                 </li>
               ))}
@@ -905,20 +896,20 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
           </Rise>
         ))}
       </div>
-      <Rise active={active} delay={0.35} className="mt-[min(5cqw,1.75rem)] grid grid-cols-3 gap-3 border-t-2 border-[var(--soft)] pt-4">
+      <Rise active={active} delay={0.35} className="mt-[min(5cqw,1.75rem)] grid grid-cols-3 gap-3 border-t border-[var(--rule)] pt-4">
         {[
           { k: "minutes", v: Math.round(d.total_minutes).toLocaleString(), word: false },
           { k: "day streak", v: d.longest_streak.toLocaleString(), word: false },
           { k: "listener", v: x.persona.name, word: true },
         ].map((s) => (
           <div key={s.k} className="min-w-0">
-            <p className={`display leading-none tnum ${s.word ? "text-[min(5.6cqw,2rem)] leading-[0.95]" : "text-[min(7.4cqw,2.6rem)]"}`}>{s.v}</p>
-            <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] opacity-70">{s.k}</p>
+            <p className={`display leading-none tnum ${s.word ? "text-[min(5.2cqw,1.8rem)] leading-[0.95]" : "text-[min(7cqw,2.4rem)]"}`}>{s.v}</p>
+            <p className="meta mt-1 text-[11px] uppercase tracking-[0.12em] opacity-70">{s.k}</p>
           </div>
         ))}
       </Rise>
       <Rise active={active} delay={0.5} className="mt-auto pt-6">
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] opacity-70">save a card for bluesky</p>
+        <p className="meta mb-2 text-xs uppercase tracking-[0.14em] opacity-70">save a card for bluesky</p>
         <ShareRow actions={actions} />
       </Rise>
     </SlideFrame>
@@ -927,20 +918,25 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
 
 function Outro({ handle, active, format, actions }: SlideProps) {
   return (
-    <SlideFrame mood="pink" format={format}>
-      <Float className="absolute -right-[12cqw] bottom-[6%] w-[44cqw] max-w-72 text-[var(--pop)]" duration={7}>
-        <Starburst className="w-full" points={10} />
-      </Float>
-      <Kicker active={active}>that's a wrap</Kicker>
+    <SlideFrame mood="coral" format={format}>
+      <div className="flex items-center justify-between">
+        <Kicker active={active}>that's a wrap</Kicker>
+        <ZineAsterisk className="text-[min(12cqw,4rem)] text-[var(--pop)]" />
+      </div>
       <Rise active={active} delay={0.1}>
-        <h2 className="display text-[min(16cqw,8rem)]">thanks for listening with us.</h2>
+        <h2 className="display text-[min(14cqw,6.75rem)]">thanks for listening with us.</h2>
       </Rise>
       <Rise active={active} delay={0.35} className="mt-[min(6cqw,2rem)]">
-        <p className="text-[min(6cqw,1.8rem)] font-semibold leading-snug">
+        <p className="text-[min(5.5cqw,1.5rem)] font-medium leading-snug">
           here's to another year of finds.
-          <br />— <a className="pointer-events-auto font-hand text-[1.5em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer" data-interactive>Matt</a>{" "}
+          <br />—{" "}
+          <a className="pointer-events-auto font-hand text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer" data-interactive>
+            Matt
+          </a>{" "}
           &{" "}
-          <a className="pointer-events-auto font-hand text-[1.5em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:k644h4rq5bjfzcetgsa6tuby" target="_blank" rel="noopener noreferrer" data-interactive>Natalie</a>
+          <a className="pointer-events-auto font-hand text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:k644h4rq5bjfzcetgsa6tuby" target="_blank" rel="noopener noreferrer" data-interactive>
+            Natalie
+          </a>
         </p>
       </Rise>
       <Rise active={active} delay={0.6} className="mt-[min(8cqw,2.75rem)] flex flex-wrap gap-2">
@@ -955,7 +951,7 @@ function Outro({ handle, active, format, actions }: SlideProps) {
         )}
       </Rise>
       <Rise active={active} delay={0.75} className="mt-5">
-        <Link to="/global-wrapped/$year" params={{ year: String(YEAR) }} className="pointer-events-auto text-[min(4.2cqw,1.05rem)] font-bold underline decoration-2 underline-offset-4 hover:opacity-75" data-interactive>
+        <Link to="/global-wrapped/$year" params={{ year: String(YEAR) }} className="meta pointer-events-auto text-xs uppercase tracking-[0.12em] underline decoration-1 underline-offset-4 hover:opacity-75" data-interactive>
           see what everyone on teal.fm played →
         </Link>
       </Rise>
@@ -971,21 +967,21 @@ export function buildSlides(d: WrappedData, x: Derived): SlideDef[] {
     s.push({ id, mood, duration, label, Component });
 
   add("intro", "teal", 5000, "intro", Intro);
-  add("minutes", "lime", 7000, "minutes listened", Minutes);
-  if (d.new_artists_count > 0) add("discovery", "lilac", 7000, "artists", Discovery);
-  if (d.top_artists.length > 0) add("top-artist", "pink", 9500, "top artist", TopArtist);
-  if (d.top_artists.length > 1) add("rotation", "tangerine", 8000, "top five artists", Rotation);
-  if (d.top_tracks.length > 0) add("top-track", "cobalt", 8500, "song of the year", TopTrack);
-  if (d.top_tracks.length > 1) add("on-repeat", "ink", 9000, "top songs", OnRepeat);
-  if (d.top_artists.length > 0) add("big-three", "lilac", 7000, "top artist share", BigThree);
-  add("clock", x.persona.night ? "night" : "tangerine", 7500, "listening clock", Clock);
+  add("minutes", "yellow", 7000, "minutes listened", Minutes);
+  if (d.new_artists_count > 0) add("discovery", "paper", 7000, "artists", Discovery);
+  if (d.top_artists.length > 0) add("top-artist", "coral", 9500, "top artist", TopArtist);
+  if (d.top_artists.length > 1) add("rotation", "paper", 8000, "top five artists", Rotation);
+  if (d.top_tracks.length > 0) add("top-track", "ink", 8500, "song of the year", TopTrack);
+  if (d.top_tracks.length > 1) add("on-repeat", "paper", 9000, "top songs", OnRepeat);
+  if (d.top_artists.length > 0) add("big-three", "paper", 7000, "top artist share", BigThree);
+  add("clock", x.persona.night ? "ink" : "paper", 7500, "listening clock", Clock);
   if (d.activity_graph.length > 0) add("months", "teal", 7000, "months", Months);
-  add("week", "pink", 7000, "weekday vs weekend", Week);
-  add("streak", "lime", 8000, "streak", Streak);
-  if (d.longest_session_minutes > 0) add("marathon", "cobalt", 6500, "longest session", Marathon);
-  add("deep-cuts", "tangerine", 8000, "song length and variety", DeepCuts);
-  if ((d.similar_users ?? []).length > 0) add("buddies", "teal", 9000, "music buddies", Buddies);
+  add("week", "paper", 7000, "weekday vs weekend", Week);
+  add("streak", "yellow", 8000, "streak", Streak);
+  if (d.longest_session_minutes > 0) add("marathon", "ink", 6500, "longest session", Marathon);
+  add("deep-cuts", "paper", 8000, "song length and variety", DeepCuts);
+  if ((d.similar_users ?? []).length > 0) add("buddies", "paper", 9000, "music buddies", Buddies);
   add("summary", "ink", Infinity, "summary", Summary);
-  add("outro", "pink", Infinity, "thanks", Outro);
+  add("outro", "coral", Infinity, "thanks", Outro);
   return s;
 }

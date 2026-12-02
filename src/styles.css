@@ -1,26 +1,258 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Mustika Flower";
-  src: url("/fonts/Mustika Flower.otf") format("opentype");
-  font-weight: normal;
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-SemiBoldItalic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Sans";
+  src: url("/fonts/UncutSans-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Sans";
+  src: url("/fonts/UncutSans-RegularItalic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Plan8";
+  src: url("/fonts/UncutPlan8-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Plan8";
+  src: url("/fonts/UncutPlan8-RegularItalic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mistral SingleLine";
+  src:
+    url("/fonts/MistralSingleLineOutline-Regular.woff2") format("woff2"),
+    url("/fonts/MistralSingleLineOutline-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 @theme {
-  --font-sans: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-hand: "Mustika Flower", cursive;
+  --font-display: "Marauder Display", Georgia, serif;
+  --font-sans: "Uncut Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Uncut Plan8", ui-monospace, monospace;
+  --font-hand: "Mistral SingleLine", cursive;
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
-  /* slide palette: every slide sets --bg / --ink / --pop / --soft */
-  --bg: #10b3a3;
-  --ink: #032b27;
-  --pop: #fff36b;
-  --soft: color-mix(in oklab, var(--ink) 14%, var(--bg));
-  color-scheme: light;
+  color-scheme: light dark;
+  --bg: #f3efe6;
+  --ink: #0c2220;
+  --pop: #0b8a7e;
+  --soft: #e2dcd0;
+  --rule: rgba(12, 34, 32, 0.18);
+}
+
+/* 5 zine moods: paper (default ground), teal (brand), ink (dark archival), yellow & coral (spot accents) */
+[data-mood="paper"] {
+  --bg: #f3efe6;
+  --ink: #0c2220;
+  --pop: #0b8a7e;
+  --soft: #e2dcd0;
+  --rule: rgba(12, 34, 32, 0.18);
+}
+
+[data-mood="teal"] {
+  --bg: #0f9b8e;
+  --ink: #041d1a;
+  --pop: #f2e54b;
+  --soft: #0a7d72;
+  --rule: rgba(4, 29, 26, 0.22);
+}
+
+[data-mood="ink"] {
+  --bg: #0e201e;
+  --ink: #f3efe6;
+  --pop: #2dd4bf;
+  --soft: #1b3633;
+  --rule: rgba(243, 239, 230, 0.18);
+}
+
+[data-mood="yellow"] {
+  --bg: #f2e54b;
+  --ink: #121c1a;
+  --pop: #0a7a70;
+  --soft: #dcd038;
+  --rule: rgba(18, 28, 26, 0.22);
+}
+
+[data-mood="coral"] {
+  --bg: #e0563b;
+  --ink: #1a0905;
+  --pop: #f3efe6;
+  --soft: #c5462d;
+  --rule: rgba(26, 9, 5, 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1716;
+    --ink: #efeae0;
+    --pop: #2dd4bf;
+    --soft: #172927;
+    --rule: rgba(239, 234, 224, 0.18);
+  }
+  :root:not([data-theme="light"]) [data-mood="paper"] {
+    --bg: #0c1716;
+    --ink: #efeae0;
+    --pop: #2dd4bf;
+    --soft: #172927;
+    --rule: rgba(239, 234, 224, 0.18);
+  }
+  :root:not([data-theme="light"]) [data-mood="teal"] {
+    --bg: #0b3b36;
+    --ink: #e8f7f5;
+    --pop: #38e0ce;
+    --soft: #124f49;
+    --rule: rgba(232, 247, 245, 0.2);
+  }
+  :root:not([data-theme="light"]) [data-mood="ink"] {
+    --bg: #060e0d;
+    --ink: #f3efe6;
+    --pop: #2dd4bf;
+    --soft: #122422;
+    --rule: rgba(243, 239, 230, 0.18);
+  }
+  :root:not([data-theme="light"]) [data-mood="yellow"] {
+    --bg: #1e1c0c;
+    --ink: #f5e969;
+    --pop: #2dd4bf;
+    --soft: #312e14;
+    --rule: rgba(245, 233, 105, 0.22);
+  }
+  :root:not([data-theme="light"]) [data-mood="coral"] {
+    --bg: #2a120d;
+    --ink: #f8d8d0;
+    --pop: #ff7b61;
+    --soft: #401c15;
+    --rule: rgba(248, 216, 208, 0.2);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0c1716;
+  --ink: #efeae0;
+  --pop: #2dd4bf;
+  --soft: #172927;
+  --rule: rgba(239, 234, 224, 0.18);
+}
+
+:root[data-theme="dark"] [data-mood="paper"] {
+  --bg: #0c1716;
+  --ink: #efeae0;
+  --pop: #2dd4bf;
+  --soft: #172927;
+  --rule: rgba(239, 234, 224, 0.18);
+}
+
+:root[data-theme="dark"] [data-mood="teal"] {
+  --bg: #0b3b36;
+  --ink: #e8f7f5;
+  --pop: #38e0ce;
+  --soft: #124f49;
+  --rule: rgba(232, 247, 245, 0.2);
+}
+
+:root[data-theme="dark"] [data-mood="ink"] {
+  --bg: #060e0d;
+  --ink: #f3efe6;
+  --pop: #2dd4bf;
+  --soft: #122422;
+  --rule: rgba(243, 239, 230, 0.18);
+}
+
+:root[data-theme="dark"] [data-mood="yellow"] {
+  --bg: #1e1c0c;
+  --ink: #f5e969;
+  --pop: #2dd4bf;
+  --soft: #312e14;
+  --rule: rgba(245, 233, 105, 0.22);
+}
+
+:root[data-theme="dark"] [data-mood="coral"] {
+  --bg: #2a120d;
+  --ink: #f8d8d0;
+  --pop: #ff7b61;
+  --soft: #401c15;
+  --rule: rgba(248, 216, 208, 0.2);
+}
+
+[data-mood] {
+  background: var(--bg);
+  color: var(--ink);
 }
 
 html {
@@ -30,7 +262,6 @@ html {
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg);
@@ -42,38 +273,56 @@ body {
   color: var(--bg);
 }
 
-/* display type: tight, wide-ish, heavy */
 .display {
-  font-weight: 800;
-  font-variation-settings: "opsz" 96;
-  letter-spacing: -0.04em;
-  line-height: 0.86;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1;
 }
 
 .condensed {
-  font-stretch: 75%;
-  font-variation-settings: "opsz" 96, "wdth" 75;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 0.96;
+}
+
+.meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .tnum {
   font-variant-numeric: tabular-nums;
 }
 
-/* print grain over the colour fields */
+/* subtle paper stock grain */
 .grain::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.16;
+  opacity: 0.045;
   mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* sticker: white die-cut border on photos and covers */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .grain::after {
+    opacity: 0.035;
+    mix-blend-mode: soft-light;
+  }
+}
+
+:root[data-theme="dark"] .grain::after {
+  opacity: 0.035;
+  mix-blend-mode: soft-light;
+}
+
+/* crisp zine sleeve frame on photos and covers */
 .sticker {
-  border: 0.35em solid #fff;
-  box-shadow: 0 0.5em 1.4em -0.4em color-mix(in oklab, var(--ink) 55%, transparent);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 color-mix(in oklab, var(--ink) 28%, transparent);
 }
 
 .no-scrollbar {
