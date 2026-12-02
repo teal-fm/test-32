@@ -202,7 +202,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
         }
       >
         <div className="flex items-start justify-between">
-          <Kicker active={active}>a very big crate</Kicker>
+          <Kicker active={active}>all together</Kicker>
           <SketchRainbow className="h-7 w-10 text-[var(--pop)]" />
         </div>
         <SketchDivider className="mb-6 text-[var(--rule)]" />

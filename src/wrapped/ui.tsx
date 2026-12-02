@@ -1312,11 +1312,10 @@ export function ArtistPhoto({
 /* ───────────────────────── screens ───────────────────────── */
 
 const LOADING_LINES = [
-  "dusting off your records",
-  "counting every single play",
-  "rewinding the tape",
-  "untangling the aux cord",
-  "asking your repo nicely",
+  "pulling up your year",
+  "counting all your plays",
+  "lining up your top artists",
+  "almost there",
 ];
 
 export function LoadingScreen({ label }: { label?: string }) {
@@ -1366,7 +1365,7 @@ export function ErrorScreen({
       <div className="cutout relative max-w-md p-7 sm:p-8">
         <TapeStrip className="absolute -top-2.5 right-8 rotate-3" />
         <div className="mb-3 flex items-center justify-between">
-          <span className="font-hand text-2xl leading-none text-[var(--pop)]">→ track skipped</span>
+          <span className="font-hand text-2xl leading-none text-[var(--pop)]">→ couldn't load</span>
           <SketchSparkle className="h-6 w-6 text-[var(--pop)]" />
         </div>
         <p className="display text-5xl mb-4">{title}</p>

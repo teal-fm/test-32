@@ -547,7 +547,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <SketchRainbow className="h-5 w-8 text-[var(--pop)]" />
           </div>
           <p className="display condensed text-[min(36cqw,7rem)] text-[var(--pop)] tnum">{d.new_artists_count.toLocaleString()}</p>
-          <p className="mt-2 text-base font-medium">different names in your ears</p>
+          <p className="mt-2 text-base font-medium">different artists</p>
         </Tile>
 
         {/* top artists */}

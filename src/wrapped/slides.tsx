@@ -288,7 +288,7 @@ function Intro({ d, handle, active, format }: SlideProps) {
       </h1>
       <Rise active={active} delay={0.35} className="mt-[min(6cqw,2rem)]">
         <Lede>
-          hey <span className="meta rounded-lg border border-[var(--ink)] bg-[var(--card)] px-2 py-0.5 text-[0.85em]">@{handle}</span>, let's rewind your year in music.
+          hey <span className="meta rounded-lg border border-[var(--ink)] bg-[var(--card)] px-2 py-0.5 text-[0.85em]">@{handle}</span>, here's your year in music.
         </Lede>
       </Rise>
       <Rise active={active} delay={0.65} className="mt-auto pt-6">
@@ -348,7 +348,7 @@ function Minutes({ d, x, active, format }: SlideProps) {
         <SketchHeadphones className="h-9 w-9 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.1}>
-        <Lede>you hit play and stayed for</Lede>
+        <Lede>you listened for</Lede>
       </Rise>
       <Rise active={active} delay={0.2} y={60}>
         <p className="display condensed my-[min(3cqw,1rem)] whitespace-nowrap text-[min(23cqw,13rem)]">
@@ -425,7 +425,7 @@ function Discovery({ d, active, format }: SlideProps) {
       }
     >
       <div className="flex items-start justify-between">
-        <Kicker active={active}>a well-stamped passport</Kicker>
+        <Kicker active={active}>the lineup</Kicker>
         <SketchRainbow className="h-7 w-10 text-[var(--pop)]" />
       </div>
       <div className="relative mb-[min(4cqw,1.5rem)] aspect-[1/0.78] w-full max-w-[34rem]">
@@ -453,15 +453,15 @@ function Discovery({ d, active, format }: SlideProps) {
         </p>
       </Rise>
       <Rise active={active} delay={0.6}>
-        <Lede>different artists made it into your ears this year.</Lede>
+        <Lede>different artists this year.</Lede>
       </Rise>
       <Rise active={active} delay={1.2} className="mt-3">
         <Note>
           {n > 500
-            ? "you cast a wide net."
+            ? "you really got around."
             : n > 150
-              ? "always one more rabbit hole to fall down."
-              : "you know what you like and stick to it."}
+              ? "a little bit of everything."
+              : "you know what you like."}
         </Note>
       </Rise>
     </SlideFrame>
@@ -729,8 +729,8 @@ function TopTrack({ d, active, format }: SlideProps) {
           <Rise active={active} delay={1.3}>
             <Note>
               {every >= 1
-                ? `that's about once every ${Math.round(every)} day${Math.round(every) === 1 ? "" : "s"}. it never got old.`
-                : `that's ${(t.plays / 365).toFixed(1)} times a day. we're not judging. (we're a little impressed.)`}
+                ? `about once every ${Math.round(every)} day${Math.round(every) === 1 ? "" : "s"}.`
+                : `about ${(t.plays / 365).toFixed(1)} times a day. genuinely impressive.`}
             </Note>
           </Rise>
         </div>
@@ -861,10 +861,10 @@ function BigThree({ d, x, active, format }: SlideProps) {
       <Rise active={active} delay={1.5} className="mt-4">
         <Note>
           {x.top3Share >= 40
-            ? "that's serious dedication to three acts."
+            ? "your top three really ran the show."
             : x.top3Share >= 20
               ? "a steady core rotation."
-              : "spread out pretty evenly across the crate."}
+              : "you kept things pretty spread out."}
         </Note>
       </Rise>
     </SlideFrame>
@@ -1241,7 +1241,7 @@ function Marathon({ d, active, format }: SlideProps) {
       }
     >
       <div className="flex items-start justify-between">
-        <Kicker active={active}>marathon mode</Kicker>
+        <Kicker active={active}>marathon session</Kicker>
         <SketchClock className="h-8 w-8 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.1}>
@@ -1263,12 +1263,12 @@ function Marathon({ d, active, format }: SlideProps) {
       <Rise active={active} delay={0.9}>
         <Lede>
           {d.longest_session_minutes >= 300
-            ? "five-plus hours straight without putting it down."
+            ? "five-plus hours straight without stopping."
             : d.longest_session_minutes >= 120
-              ? "settled in for a couple hours and let it run."
+              ? "settled in for a couple hours and let it play."
               : d.longest_session_minutes >= 60
                 ? "about an album's worth in one sitting."
-                : "short, focused listening bursts."}
+                : "short and sweet."}
         </Lede>
       </Rise>
     </SlideFrame>
@@ -1321,7 +1321,7 @@ function DeepCuts({ d, active, format }: SlideProps) {
           <p className="display condensed mt-1 text-[min(26cqw,8.5rem)] tnum">{fmtDuration(d.avg_track_length_ms)}</p>
           <Note className="mt-2">
             {d.avg_track_length_ms > 300000
-              ? "long-time 'abolish the 2 minute song' advocate."
+              ? "you like songs that take their time."
               : d.avg_track_length_ms > 210000
                 ? "right around standard album-track length."
                 : "short tracks, quick hooks."}
@@ -1334,9 +1334,9 @@ function DeepCuts({ d, active, format }: SlideProps) {
           </p>
           <Note className="mt-2">
             {d.listening_diversity > 0.7
-              ? "crate digger. did you find something good?"
+              ? "always looking for something new."
               : d.listening_diversity > 0.4
-                ? "good balance between old favorites and new finds."
+                ? "good mix of old favorites and new stuff."
                 : "when a track hits, it stays on loop."}
           </Note>
         </Rise>
@@ -1347,7 +1347,7 @@ function DeepCuts({ d, active, format }: SlideProps) {
 
 function Buddies({ d, active, format }: SlideProps) {
   const buddies = (d.similar_users ?? []).slice(0, 3);
-  const tags = ["music twin", "taste buddy", "same wavelength"];
+  const tags = ["music twin", "taste buddy", "close match"];
   const wide = format === "scroll";
   return (
     <SlideFrame
@@ -1573,7 +1573,7 @@ function Outro({ handle, active, format, actions }: SlideProps) {
       </Rise>
       <Rise active={active} delay={0.35} className="mt-[min(6cqw,2rem)]">
         <p className="text-[min(5.5cqw,1.5rem)] font-medium leading-snug">
-          here's to another year of finds.
+          here's to another year of good music.
           <br />—{" "}
           <a className="pointer-events-auto text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer" data-interactive>
             <Handwritten active={active} delay={0.45}>
