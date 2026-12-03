@@ -1,5 +1,4 @@
 use anyhow::{anyhow, Context};
-use chrono::Datelike;
 use futures::stream::{self, StreamExt};
 use teal_wrapped_api::{atproto, db};
 
@@ -128,12 +127,12 @@ async fn import_did(db_pool: &sqlx::PgPool, did: &str, year: Option<u32>) -> any
         None => tracing::info!("Starting import for DID: {} (all years)", did),
     }
 
-    // Fetch scrobbles from atproto (using dummy year since it's ignored)
-    let scrobbles = atproto::fetch_scrobbles(did, 2024)
+    // Already limited to `year` when one is given.
+    let filtered_scrobbles = atproto::fetch_scrobbles(did, year)
         .await
         .context("Failed to fetch scrobbles")?;
 
-    if scrobbles.is_empty() {
+    if filtered_scrobbles.is_empty() {
         match year {
             Some(y) => tracing::warn!(
                 "No scrobbles found for {} in {}. Nothing to import.",
@@ -141,35 +140,6 @@ async fn import_did(db_pool: &sqlx::PgPool, did: &str, year: Option<u32>) -> any
                 y
             ),
             None => tracing::warn!("No scrobbles found for {}. Nothing to import.", did),
-        }
-        return Ok(());
-    }
-
-    // Filter scrobbles by year if specified
-    let filtered_scrobbles: Vec<_> = if let Some(target_year) = year {
-        scrobbles
-            .into_iter()
-            .filter(|scrobble| {
-                if let Some(played_time) = &scrobble.played_time {
-                    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(played_time) {
-                        return dt.year() as u32 == target_year;
-                    }
-                }
-                false
-            })
-            .collect()
-    } else {
-        scrobbles
-    };
-
-    if filtered_scrobbles.is_empty() {
-        match year {
-            Some(y) => tracing::warn!(
-                "No scrobbles found for {} in {} after filtering. Nothing to import.",
-                did,
-                y
-            ),
-            None => tracing::warn!("No valid scrobbles found for {}. Nothing to import.", did),
         }
         return Ok(());
     }
