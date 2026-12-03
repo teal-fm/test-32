@@ -12,9 +12,11 @@ async fn main() -> anyhow::Result<()> {
         .nth(1)
         .unwrap_or_else(|| "did:plc:k644h4rq5bjfzcetgsa6tuby".to_string());
 
-    println!("fetching scrobbles for: {}", did);
+    let year: Option<u32> = std::env::args().nth(2).map(|y| y.parse()).transpose()?;
 
-    let scrobbles = atproto::fetch_scrobbles(&did, 2025).await?;
+    println!("fetching scrobbles for: {} ({:?})", did, year);
+
+    let scrobbles = atproto::fetch_scrobbles(&did, year).await?;
 
     println!("found {} scrobbles", scrobbles.len());
 

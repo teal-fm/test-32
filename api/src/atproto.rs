@@ -50,7 +50,7 @@ struct PlayArtist {
 /// `fm.teal.feed.play` formats MusicBrainz IDs as `mbid:<uuid>`; the alpha lexicon used
 /// bare UUIDs. Store bare UUIDs so both match each other and work in MusicBrainz,
 /// Cover Art Archive, and fanart.tv URLs.
-fn normalize_mbid(id: &str) -> Option<String> {
+pub(crate) fn normalize_mbid(id: &str) -> Option<String> {
     let id = id.trim();
     let id = id.strip_prefix("mbid:").unwrap_or(id);
     if id.is_empty() {
@@ -347,7 +347,42 @@ pub async fn resolve_handle(did: &str) -> Result<Option<String>> {
 }
 
 /// Download and parse a CAR file from a user's AT Protocol repo
-pub async fn fetch_scrobbles(did: &str, _year: u32) -> Result<Vec<ScrobbleRecord>> {
+/// A user's plays, or only those played in `year` (UTC).
+///
+/// Reads teal's HappyView instance first, which already indexes both play
+/// collections. Falls back to downloading the repo when HappyView is turned
+/// off, fails, or has nothing for the user (say, an account it hasn't
+/// backfilled yet).
+pub async fn fetch_scrobbles(did: &str, year: Option<u32>) -> Result<Vec<ScrobbleRecord>> {
+    if crate::happyview::enabled() {
+        match crate::happyview::fetch_plays(did, year).await {
+            Ok(plays) if !plays.is_empty() => return Ok(plays),
+            Ok(_) => tracing::info!("happyview has no plays for {}; reading the repo", did),
+            Err(e) => tracing::warn!("happyview fetch failed for {}: {:#}; reading the repo", did, e),
+        }
+    }
+
+    let scrobbles = fetch_scrobbles_from_repo(did).await?;
+    Ok(match year {
+        Some(year) => scrobbles
+            .into_iter()
+            .filter(|s| played_in_year(s, year))
+            .collect(),
+        None => scrobbles,
+    })
+}
+
+fn played_in_year(scrobble: &ScrobbleRecord, year: u32) -> bool {
+    use chrono::Datelike;
+    scrobble
+        .played_time
+        .as_deref()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .is_some_and(|t| t.with_timezone(&chrono::Utc).year() == year as i32)
+}
+
+/// Every play in the user's repo, from both play collections, read from a CAR download.
+pub async fn fetch_scrobbles_from_repo(did: &str) -> Result<Vec<ScrobbleRecord>> {
     // Resolve DID to PDS endpoint
     let pds = resolve_pds(did).await?;
     tracing::info!("resolved PDS: {}", pds);

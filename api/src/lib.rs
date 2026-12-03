@@ -18,6 +18,7 @@ use tracing_subscriber;
 pub mod atproto;
 pub mod db;
 pub mod fanart;
+pub mod happyview;
 pub mod models;
 pub mod og_image;
 pub mod wrapped;
@@ -285,7 +286,7 @@ async fn get_wrapped(
                 did,
                 year
             );
-            let fetched_scrobbles = atproto::fetch_scrobbles(did, year).await.map_err(|e| {
+            let fetched_scrobbles = atproto::fetch_scrobbles(did, Some(year)).await.map_err(|e| {
                 tracing::error!("failed to fetch scrobbles: {}", e);
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR
             })?;
