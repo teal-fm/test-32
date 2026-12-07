@@ -141,6 +141,10 @@ pub struct WrappedData {
     similar_users: Option<Vec<MusicBuddy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     profile_picture: Option<String>,
+    /// Last year's summary when the user has plays then, for comparisons.
+    /// `default` so wrapped data cached before this field still parses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_year: Option<wrapped::PreviousYear>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -254,6 +258,17 @@ struct OgImageQuery {
     handle: String,
 }
 
+async fn previous_year(state: &AppState, did: &str, year: u32) -> Option<wrapped::PreviousYear> {
+    let prev = year.checked_sub(1)?;
+    match wrapped::calculate_previous_year(&state.db, did, prev).await {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!("failed to calculate {} comparison for {}: {}", prev, did, e);
+            None
+        }
+    }
+}
+
 #[axum::debug_handler]
 async fn get_wrapped(
     State(state): State<AppState>,
@@ -279,6 +294,12 @@ async fn get_wrapped(
         });
         let results = join_all(lookups).await;
         let mut changed = false;
+        // Cached before comparisons existed, or before last year's plays
+        // were imported: a cheap per-(user, year) view lookup when absent.
+        if cached.previous_year.is_none() {
+            cached.previous_year = previous_year(&state, did, year).await;
+            changed |= cached.previous_year.is_some();
+        }
         for (artist, result) in cached.top_artists.iter_mut().zip(results) {
             if let Ok(Some(url)) = result {
                 if artist.image_url.as_deref() != Some(url.as_str()) {
@@ -479,6 +500,7 @@ async fn get_wrapped(
         top_hour: stats.top_hour,
         longest_session_minutes: stats.longest_session_minutes,
         profile_picture,
+        previous_year: previous_year(&state, did, year).await,
     };
 
     if let Err(e) = db::cache_wrapped(&state.db, did, year, &data).await {

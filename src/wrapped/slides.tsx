@@ -6,6 +6,7 @@ import {
   bskyIntent,
   buddyName,
   buddyUrl,
+  compareYears,
   fmtDuration,
   hourLabel,
   MONTHS,
@@ -1612,6 +1613,73 @@ function Outro({ handle, active, format, actions }: SlideProps) {
 
 /* ───────────────────────── sequence ───────────────────────── */
 
+function ThenNow({ d, active, format }: SlideProps) {
+  const c = compareYears(d);
+  if (!c) return null;
+  const wide = format === "scroll";
+  return (
+    <SlideFrame
+      mood="teal"
+      format={format}
+      stickers={
+        wide ? (
+          <>
+            <Sticker active={active} delay={0.45} tilt={14} className="hidden lg:block absolute right-[6%] -bottom-6">
+              <StickerVinyl className="h-32 w-32" />
+            </Sticker>
+            <Sticker active={active} delay={0.6} tilt={-16} className="hidden lg:block absolute -left-6 top-[38%]">
+              <StickerStar className="h-20 w-20" />
+            </Sticker>
+          </>
+        ) : (
+          <>
+            <Sticker active={active} delay={0.45} tilt={14} className="absolute -right-8 -bottom-8">
+              <StickerVinyl className="h-28 w-28" />
+            </Sticker>
+            <Sticker active={active} delay={0.6} tilt={-16} className="absolute -left-5 bottom-[10%]">
+              <StickerStar className="h-14 w-14" />
+            </Sticker>
+          </>
+        )
+      }
+    >
+      <div className="flex items-start justify-between">
+        <Kicker active={active}>{`${c.prev.year} → ${d.year}`}</Kicker>
+        <SketchArrow className="h-8 w-12 text-[var(--pop)]" />
+      </div>
+      <Rise active={active} delay={0.1} y={50}>
+        <p className="display condensed text-[min(26cqw,10rem)] leading-none tnum">{c.change}</p>
+      </Rise>
+      <Rise active={active} delay={0.25}>
+        <Lede className="mt-[min(2cqw,0.75rem)]">{c.headline}</Lede>
+      </Rise>
+      <Rise active={active} delay={0.45} className="mt-[min(6cqw,2rem)]">
+        <div className="cutout p-[min(4cqw,1.25rem)]">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-[min(4cqw,1rem)]">
+            <span />
+            <span className="meta pb-2 text-[min(3.2cqw,0.75rem)] uppercase tracking-[0.12em] opacity-70">{c.prev.year}</span>
+            <span className="meta pb-2 text-[min(3.2cqw,0.75rem)] uppercase tracking-[0.12em] text-[var(--pop)]">{d.year}</span>
+            {c.rows.map((r) => (
+              <div key={r.label} className="contents [&>*]:border-t [&>*]:border-dashed [&>*]:border-[var(--rule)] [&>*]:py-[min(2cqw,0.6rem)]">
+                <span className="meta text-[min(3.4cqw,0.8rem)] whitespace-nowrap opacity-75">{r.label}</span>
+                <span className="truncate text-[min(4cqw,1rem)] opacity-75">{r.then}</span>
+                <span className="truncate text-[min(4.2cqw,1.05rem)] font-semibold">{r.now}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Rise>
+      {c.notes.length > 0 && (
+        <Rise active={active} delay={0.75} className="mt-[min(5cqw,1.5rem)] space-y-1.5">
+          {c.notes.map((n) => (
+            <Note key={n}>→ {n}</Note>
+          ))}
+        </Rise>
+      )}
+    </SlideFrame>
+  );
+}
+
 export function buildSlides(d: WrappedData, x: Derived): SlideDef[] {
   const s: SlideDef[] = [];
   const add = (id: string, mood: Mood, duration: number, label: string, Component: SlideDef["Component"]) =>
@@ -1631,6 +1699,7 @@ export function buildSlides(d: WrappedData, x: Derived): SlideDef[] {
   add("streak", "yellow", 8000, "streak", Streak);
   if (d.longest_session_minutes > 0) add("marathon", "ink", 6500, "longest session", Marathon);
   add("deep-cuts", "paper", 8000, "song length and variety", DeepCuts);
+  if (compareYears(d)) add("then-now", "teal", 10000, "compared to last year", ThenNow);
   if ((d.similar_users ?? []).length > 0) add("buddies", "paper", 9000, "music buddies", Buddies);
   add("summary", "ink", Infinity, "summary", Summary);
   add("outro", "coral", Infinity, "thanks", Outro);

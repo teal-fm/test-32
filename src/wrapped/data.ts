@@ -54,6 +54,20 @@ export interface WrappedData {
   longest_session_minutes: number;
   similar_users?: Buddy[];
   profile_picture?: string;
+  /** Last year's summary, when the user has plays then. */
+  previous_year?: PreviousYear;
+}
+
+export interface PreviousYear {
+  year: number;
+  total_minutes: number;
+  total_plays: number;
+  days_active: number;
+  longest_streak: number;
+  top_hour: number;
+  /** Ranked by plays: index 0 is last year's #1 (up to 100 artists). */
+  top_artists: Array<{ name: string; plays: number }>;
+  top_tracks: Array<{ title: string; artist: string; plays: number }>;
 }
 
 export interface GlobalWrappedData {
@@ -300,4 +314,89 @@ export function buddyUrl(b: Buddy) {
 export function buddyName(b: Buddy) {
   if (b.handle) return `@${b.handle}`;
   return b.did.length > 22 ? `${b.did.slice(0, 20)}…` : b.did;
+}
+
+/* ───────────────────────── year over year ───────────────────────── */
+
+export interface YearCompare {
+  prev: PreviousYear;
+  /** Signed percent change in minutes, rounded. */
+  minutesPct: number;
+  /** Big figure for the change: "+32%", "-18%", "2.4×", "≈". */
+  change: string;
+  headline: string;
+  rows: Array<{ label: string; then: string; now: string }>;
+  notes: string[];
+}
+
+/** Fewer plays than this last year and the comparison isn't meaningful. */
+const MIN_PREVIOUS_PLAYS = 50;
+const PREVIOUS_ARTIST_DEPTH = 100;
+
+const sameName = (a: string) => a.trim().toLowerCase();
+
+export function compareYears(d: WrappedData): YearCompare | null {
+  const prev = d.previous_year;
+  if (!prev || prev.total_plays < MIN_PREVIOUS_PLAYS || prev.total_minutes <= 0) return null;
+
+  const ratio = d.total_minutes / prev.total_minutes;
+  const minutesPct = Math.round((ratio - 1) * 100);
+  const change = Math.abs(minutesPct) < 5 ? "≈" : ratio >= 2 ? `${ratio.toFixed(1)}×` : `${minutesPct > 0 ? "+" : ""}${minutesPct}%`;
+  // Reads on from the big `change` figure above it.
+  const headline =
+    Math.abs(minutesPct) < 5
+      ? `about as much music as ${prev.year}.`
+      : ratio >= 2
+        ? `as much listening as ${prev.year}.`
+        : minutesPct > 0
+          ? `more listening than ${prev.year}.`
+          : `less listening than ${prev.year}. quality over quantity.`;
+
+  const nowTop = d.top_artists[0]?.name;
+  const thenTop = prev.top_artists[0]?.name;
+  const nowSong = d.top_tracks[0];
+  const thenSong = prev.top_tracks[0];
+  const rows: YearCompare["rows"] = [
+    { label: "minutes", then: Math.round(prev.total_minutes).toLocaleString(), now: Math.round(d.total_minutes).toLocaleString() },
+    { label: "active days", then: prev.days_active.toLocaleString(), now: d.days_active.toLocaleString() },
+  ];
+  if (nowTop && thenTop) rows.push({ label: "#1 artist", then: thenTop, now: nowTop });
+  if (nowSong && thenSong) rows.push({ label: "#1 song", then: thenSong.title, now: nowSong.title });
+
+  const prevRank = new Map(prev.top_artists.map((a, i) => [sameName(a.name), i + 1]));
+  const notes: string[] = [];
+
+  if (nowTop && thenTop) {
+    notes.push(
+      sameName(nowTop) === sameName(thenTop)
+        ? `${nowTop} was your #1 both years.`
+        : `${nowTop} took the top spot from ${thenTop}.`,
+    );
+  }
+
+  // biggest climb into this year's top ten
+  let climber: { name: string; from: number; to: number } | null = null;
+  d.top_artists.slice(0, 10).forEach((a, i) => {
+    const from = prevRank.get(sameName(a.name));
+    if (from && from - (i + 1) >= 3 && (!climber || from - (i + 1) > climber.from - climber.to)) {
+      climber = { name: a.name, from, to: i + 1 };
+    }
+  });
+  const c = climber as { name: string; from: number; to: number } | null;
+  if (c) notes.push(`${c.name} climbed from #${c.from} to #${c.to}.`);
+
+  // a top-five artist who wasn't around last year
+  const fresh = d.top_artists.slice(0, 5).find((a) => !prevRank.has(sameName(a.name)));
+  if (fresh) {
+    notes.push(
+      prev.top_artists.length >= PREVIOUS_ARTIST_DEPTH
+        ? `${fresh.name} wasn't even in your ${prev.year} top ${PREVIOUS_ARTIST_DEPTH}.`
+        : `${fresh.name} is new since ${prev.year}.`,
+    );
+  }
+
+  const kept = d.top_artists.slice(0, 5).filter((a) => (prevRank.get(sameName(a.name)) ?? 99) <= 5).length;
+  if (notes.length < 3 && kept >= 2) notes.push(`${kept} of your top five stuck around from ${prev.year}.`);
+
+  return { prev, minutesPct, change, headline, rows, notes: notes.slice(0, 3) };
 }

@@ -73,5 +73,25 @@ export function demoWrapped(): WrappedData {
       { did: "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb", handle: "another-very-long-handle.bsky.social", similarity_score: 0.6, shared_artists: ["BLACKPINK", "BABYMONSTER"], shared_artist_count: 6 },
       { did: "did:plc:cccccccccccccccccccccccc", similarity_score: 0.4, shared_artists: ["Taylor Swift"], shared_artist_count: 2 },
     ],
+    previous_year: {
+      year: 2025,
+      total_minutes: total_plays * 3.45 * 0.76,
+      total_plays: Math.round(total_plays * 0.76),
+      days_active: 241,
+      longest_streak: 19,
+      top_hour: 22,
+      top_artists: [
+        { name: "TWICE", plays: 455 },
+        { name: "RAYE", plays: 300 },
+        { name: "Taylor Swift", plays: 288 },
+        { name: "Red Velvet", plays: 201 },
+        { name: "IVE", plays: 160 },
+        { name: "Lady Gaga", plays: 140 },
+        { name: "JEON SOMI", plays: 80 },
+        { name: "BABYMONSTER", plays: 41 },
+        { name: "BLACKPINK", plays: 30 },
+      ],
+      top_tracks: [{ title: "The Feels", artist: "TWICE", plays: 120 }],
+    },
   };
 }

@@ -912,3 +912,80 @@ fn calculate_longest_streak(daily_plays: &HashMap<NaiveDate, u32>) -> u32 {
 
     longest.max(current)
 }
+
+/// The year before a wrapped's year, for year-over-year comparisons.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviousYear {
+    pub year: u32,
+    pub total_minutes: f64,
+    pub total_plays: u32,
+    pub days_active: u32,
+    pub longest_streak: u32,
+    pub top_hour: u8,
+    /// Ranked by plays (index 0 is #1); long enough to find where this
+    /// year's favorites used to rank.
+    pub top_artists: Vec<PreviousArtist>,
+    pub top_tracks: Vec<PreviousTrack>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviousArtist {
+    pub name: String,
+    pub plays: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviousTrack {
+    pub title: String,
+    pub artist: String,
+    pub plays: u32,
+}
+
+/// How many of last year's artists to send, so climbers can be ranked.
+const PREVIOUS_ARTISTS: usize = 100;
+
+/// `year`'s summary for comparisons, or None when the user has no plays then.
+pub async fn calculate_previous_year(pool: &PgPool, user_did: &str, year: u32) -> Result<Option<PreviousYear>> {
+    let artists = sqlx::query("SELECT artists FROM user_artist_stats WHERE user_did = $1 AND year = $2")
+        .bind(user_did)
+        .bind(year as i32)
+        .fetch_optional(pool)
+        .await?;
+    let Some(row) = artists else {
+        return Ok(None);
+    };
+    let artists_json: serde_json::Value = row.get("artists");
+    let top_artists: Vec<PreviousArtist> = artists_json
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|a| {
+            Some(PreviousArtist {
+                name: a.get("name")?.as_str()?.to_string(),
+                plays: a.get("play_count")?.as_i64()? as u32,
+            })
+        })
+        .take(PREVIOUS_ARTISTS)
+        .collect();
+
+    let stats = calculate_wrapped_stats(pool, user_did, year).await?;
+    if stats.total_plays == 0 {
+        return Ok(None);
+    }
+    Ok(Some(PreviousYear {
+        year,
+        total_minutes: stats.total_minutes,
+        total_plays: stats.total_plays,
+        days_active: stats.days_active,
+        longest_streak: stats.longest_streak,
+        top_hour: stats.top_hour,
+        top_artists,
+        top_tracks: stats
+            .top_tracks
+            .into_iter()
+            .take(5)
+            .map(|((title, artist), plays, _)| PreviousTrack { title, artist, plays })
+            .collect(),
+    }))
+}

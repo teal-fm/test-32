@@ -27,7 +27,7 @@ async fn main() -> anyhow::Result<()> {
         eprintln!("  <did>         - User DID to import scrobbles for");
         eprintln!("  --all         - Import scrobbles for all DIDs from relay");
         eprintln!(
-            "  [year]        - Optional year to import (if not specified, imports all scrobbles)"
+            "  [year]        - Optional year (2026) or range (2025-2026) to import; default is everything"
         );
         eprintln!(
             "  [parallelism] - Number of concurrent imports when using --all (default: {})",
@@ -43,15 +43,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Database connection established.");
 
     if scrape_all {
-        let year: Option<u32> = if args.len() >= 3 {
-            Some(
-                args[2]
-                    .parse()
-                    .context("Failed to parse year. It must be a valid number.")?,
-            )
-        } else {
-            None
-        };
+        let year = args.get(2).map(|a| parse_years(a)).transpose()?;
 
         let parallelism: usize = if args.len() >= 4 {
             args[3]
@@ -71,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
             dids.len(),
             parallelism,
             match year {
-                Some(y) => format!(" for year {}", y),
+                Some(y) => format!(" for {}", y),
                 None => " (all years)".to_string(),
             }
         );
@@ -106,15 +98,7 @@ async fn main() -> anyhow::Result<()> {
         );
     } else {
         let did = &args[1];
-        let year: Option<u32> = if args.len() >= 3 {
-            Some(
-                args[2]
-                    .parse()
-                    .context("Failed to parse year. It must be a valid number.")?,
-            )
-        } else {
-            None
-        };
+        let year = args.get(2).map(|a| parse_years(a)).transpose()?;
 
         import_did(&db_pool, did, year).await?;
     }
@@ -122,7 +106,35 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn import_did(db_pool: &sqlx::PgPool, did: &str, year: Option<u32>) -> anyhow::Result<()> {
+/// An inclusive range of years, e.g. `2026` or `2025-2026`.
+#[derive(Clone, Copy)]
+struct Years(u32, u32);
+
+impl Years {
+    fn contains(self, y: u32) -> bool {
+        (self.0..=self.1).contains(&y)
+    }
+}
+
+impl std::fmt::Display for Years {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        if self.0 == self.1 {
+            write!(f, "{}", self.0)
+        } else {
+            write!(f, "{}-{}", self.0, self.1)
+        }
+    }
+}
+
+fn parse_years(arg: &str) -> anyhow::Result<Years> {
+    let (a, b) = arg.split_once('-').unwrap_or((arg, arg));
+    let a: u32 = a.trim().parse().context("Failed to parse year. Use e.g. 2026 or 2025-2026.")?;
+    let b: u32 = b.trim().parse().context("Failed to parse year. Use e.g. 2026 or 2025-2026.")?;
+    anyhow::ensure!(a <= b, "year range {a}-{b} is backwards");
+    Ok(Years(a, b))
+}
+
+async fn import_did(db_pool: &sqlx::PgPool, did: &str, year: Option<Years>) -> anyhow::Result<()> {
     match year {
         Some(y) => tracing::info!("Starting import for DID: {}, Year: {}", did, y),
         None => tracing::info!("Starting import for DID: {} (all years)", did),
@@ -152,7 +164,7 @@ async fn import_did(db_pool: &sqlx::PgPool, did: &str, year: Option<u32>) -> any
             .filter(|scrobble| {
                 if let Some(played_time) = &scrobble.played_time {
                     if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(played_time) {
-                        return dt.year() as u32 == target_year;
+                        return target_year.contains(dt.year() as u32);
                     }
                 }
                 false

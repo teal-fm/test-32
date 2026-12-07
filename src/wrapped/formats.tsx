@@ -15,6 +15,7 @@ import {
   artistImage,
   buddyName,
   buddyUrl,
+  compareYears,
   derive,
   fmtDuration,
   hourLabel,
@@ -27,7 +28,7 @@ import {
 } from "./data";
 import { useShare } from "./share";
 import { bskyIntent, buildSlides, ShareRow, type PersonalFormat, type SlideActions, type SlideDef } from "./slides";
-import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
+import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchArrow, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
 
 /* ───────────────────────── shell ───────────────────────── */
 
@@ -463,6 +464,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
   }, []);
   const h = Math.floor(d.longest_session_minutes / 60);
   const mm = Math.round(d.longest_session_minutes % 60);
+  const cmp = compareYears(d);
 
   return (
     <div {...moodProps("paper")} className="ruled min-h-dvh">
@@ -639,6 +641,42 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <p className="mt-1 text-xs font-medium opacity-80 sm:text-sm">{s}</p>
           </Tile>
         ))}
+
+        {cmp && (
+          <Tile mood="teal" tape="right-12 rotate-2" tapeVariant="yellow" tilt="sm:rotate-[0.3deg]" className="col-span-2 sm:col-span-6">
+            <div className="mb-3 flex items-center justify-between">
+              <p className={`${tileLabel} mb-0`}>{`${cmp.prev.year} → ${d.year}`}</p>
+              <SketchArrow className="h-7 w-10 text-[var(--pop)]" />
+            </div>
+            <div className="grid gap-6 @3xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] @3xl:items-start">
+              <div>
+                <p className="display condensed text-[min(20cqw,6rem)] leading-none tnum">{cmp.change}</p>
+                <p className="mt-2 text-lg font-medium leading-snug text-balance">{cmp.headline}</p>
+                {cmp.notes.length > 0 && (
+                  <ul className="mt-4 space-y-1.5 text-sm leading-snug opacity-85">
+                    {cmp.notes.map((n) => (
+                      <li key={n}>→ {n}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="rounded-xl border-2 border-[var(--rule)] bg-[var(--card)] p-4">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-4">
+                  <span />
+                  <span className="meta pb-1 text-[11px] uppercase tracking-[0.12em] opacity-70">{cmp.prev.year}</span>
+                  <span className="meta pb-1 text-[11px] uppercase tracking-[0.12em] text-[var(--pop)]">{d.year}</span>
+                  {cmp.rows.map((r) => (
+                    <div key={r.label} className="contents [&>*]:border-t [&>*]:border-dashed [&>*]:border-[var(--rule)] [&>*]:py-2">
+                      <span className="meta whitespace-nowrap text-xs opacity-75">{r.label}</span>
+                      <span className="truncate opacity-75">{r.then}</span>
+                      <span className="truncate font-semibold">{r.now}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Tile>
+        )}
 
         {(d.similar_users ?? []).length > 0 && (
           <Tile mood="paper" className="col-span-2 sm:col-span-6">
