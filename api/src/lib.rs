@@ -20,6 +20,7 @@ pub mod db;
 pub mod fanart;
 pub mod models;
 pub mod og_image;
+pub mod repo_fetch;
 pub mod wrapped;
 
 fn norm_title(s: &str) -> String {

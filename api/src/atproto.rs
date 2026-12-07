@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::Cursor;
 
+use crate::repo_fetch::{download_repo, RepoSource};
+
 /// Current play collection.
 const PLAY_COLLECTION: &str = "fm.teal.feed.play";
 /// Pre-migration play collection. Older plays (and repos that never migrated) live here.
@@ -103,12 +105,30 @@ struct RepoListResponse {
     cursor: Option<String>,
 }
 
+/// Indexes that answer `com.atproto.sync.listReposByCollection`, tried in order.
+const COLLECTION_INDEXES: [&str; 2] = [
+    "https://relay1.us-east.bsky.network",
+    "https://lightrail.microcosm.blue",
+];
+
 pub async fn fetch_all_dids() -> Result<Vec<String>> {
     let mut seen = HashSet::new();
     let mut all_dids = Vec::new();
 
     for collection in PLAY_COLLECTIONS {
-        for did in fetch_dids_for_collection(collection).await? {
+        let mut found = None;
+        for index in COLLECTION_INDEXES {
+            match fetch_dids_for_collection(index, collection).await {
+                Ok(dids) => {
+                    tracing::info!("{} {} repos from {}", dids.len(), collection, index);
+                    found = Some(dids);
+                    break;
+                }
+                Err(e) => tracing::warn!("listing {} repos from {} failed: {:#}", collection, index, e),
+            }
+        }
+        let dids = found.with_context(|| format!("no index could list {collection} repos"))?;
+        for did in dids {
             if seen.insert(did.clone()) {
                 all_dids.push(did);
             }
@@ -119,11 +139,10 @@ pub async fn fetch_all_dids() -> Result<Vec<String>> {
     Ok(all_dids)
 }
 
-async fn fetch_dids_for_collection(collection: &str) -> Result<Vec<String>> {
+async fn fetch_dids_for_collection(index: &str, collection: &str) -> Result<Vec<String>> {
     let mut all_dids = Vec::new();
     let mut cursor: Option<String> = None;
-    let base_url =
-        "https://relay1.us-east.bsky.network/xrpc/com.atproto.sync.listReposByCollection";
+    let base_url = format!("{index}/xrpc/com.atproto.sync.listReposByCollection");
 
     loop {
         let url = if let Some(c) = &cursor {
@@ -132,14 +151,14 @@ async fn fetch_dids_for_collection(collection: &str) -> Result<Vec<String>> {
             format!("{}?collection={}", base_url, collection)
         };
 
-        tracing::info!("fetching {} DIDs from relay (cursor: {:?})", collection, cursor);
-        let response = reqwest::get(&url).await?;
+        tracing::debug!("fetching {} DIDs from {} (cursor: {:?})", collection, index, cursor);
+        let response = crate::repo_fetch::client().get(&url).send().await?.error_for_status()?;
         let list: RepoListResponse = response.json().await?;
 
         let count = list.repos.len();
         all_dids.extend(list.repos.into_iter().map(|r| r.did));
 
-        tracing::info!(
+        tracing::debug!(
             "fetched {} {} DIDs (total: {})",
             count,
             collection,
@@ -302,9 +321,21 @@ fn get_did_doc_url(did: &str) -> Result<String> {
 /// Resolve DID to get both PDS endpoint and handle
 pub async fn resolve_did_document(did: &str) -> Result<DidDocument> {
     let plc_url = get_did_doc_url(did)?;
-    tracing::info!("resolving DID document from {}", plc_url);
-    let response = reqwest::get(&plc_url).await?;
-    let doc: serde_json::Value = response.json().await?;
+    tracing::debug!("resolving DID document from {}", plc_url);
+    let mut attempt = 0;
+    let doc: serde_json::Value = loop {
+        let result = crate::repo_fetch::client().get(&plc_url).send().await;
+        let retryable = match &result {
+            Ok(r) => r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS || r.status().is_server_error(),
+            Err(e) => e.is_timeout() || e.is_connect(),
+        };
+        if retryable && attempt < 3 {
+            attempt += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(500 * 2u64.pow(attempt))).await;
+            continue;
+        }
+        break result?.error_for_status()?.json().await?;
+    };
 
     let pds = doc
         .get("service")
@@ -346,35 +377,36 @@ pub async fn resolve_handle(did: &str) -> Result<Option<String>> {
     Ok(doc.handle)
 }
 
-/// Download and parse a CAR file from a user's AT Protocol repo
+/// Every play in `did`'s repo (both play collections, deduped).
 pub async fn fetch_scrobbles(did: &str, _year: u32) -> Result<Vec<ScrobbleRecord>> {
-    // Resolve DID to PDS endpoint
-    let pds = resolve_pds(did).await?;
-    tracing::info!("resolved PDS: {}", pds);
+    Ok(fetch_scrobbles_with_source(did).await?.0)
+}
 
-    // Download CAR file from PDS
-    let pds_url = format!("{}/xrpc/com.atproto.sync.getRepo?did={}", pds, did);
-
-    tracing::info!("fetching repo for {}", did);
-    let response = reqwest::get(&pds_url)
-        .await
-        .context("failed to fetch repo")?;
-
-    let status = response.status();
-    let car_bytes = response
-        .bytes()
-        .await
-        .context("failed to read response bytes")?;
-
-    tracing::info!("downloaded {} bytes (status: {})", car_bytes.len(), status);
-
-    if !status.is_success() {
-        let error_text = String::from_utf8_lossy(&car_bytes);
-        anyhow::bail!("failed to fetch repo: {} - {}", status, error_text);
+/// Like [`fetch_scrobbles`], also saying whether the repo came from the
+/// user's PDS or the Hubble mirror.
+pub async fn fetch_scrobbles_with_source(did: &str) -> Result<(Vec<ScrobbleRecord>, RepoSource)> {
+    let (car_bytes, source) = download_repo(did).await?;
+    tracing::debug!("{}: downloaded {} bytes from {}", did, car_bytes.len(), source);
+    match parse_repo(did, car_bytes).await {
+        Ok(plays) => Ok((plays, source)),
+        // a PDS occasionally serves a CAR with blocks missing; the mirror's copy may be whole
+        Err(pds_error) if source == RepoSource::Pds => {
+            let car = crate::repo_fetch::download_from_hubble(did)
+                .await
+                .map_err(|e| anyhow::anyhow!("unreadable repo from PDS ({pds_error:#}); Hubble: {e:#}"))?;
+            let plays = parse_repo(did, car)
+                .await
+                .map_err(|e| anyhow::anyhow!("unreadable repo from PDS ({pds_error:#}) and Hubble ({e:#})"))?;
+            tracing::info!("{}: PDS repo was unreadable ({:#}); used Hubble's copy", did, pds_error);
+            Ok((plays, RepoSource::Hubble))
+        }
+        Err(e) => Err(e),
     }
+}
 
+async fn parse_repo(did: &str, car_bytes: bytes::Bytes) -> Result<Vec<ScrobbleRecord>> {
     // Create an async reader from the bytes
-    let reader = Cursor::new(car_bytes.to_vec());
+    let reader = Cursor::new(car_bytes);
     let reader = tokio::io::BufReader::new(reader);
 
     // Load the CAR file with repo-stream
@@ -397,7 +429,7 @@ pub async fn fetch_scrobbles(did: &str, _year: u32) -> Result<Vec<ScrobbleRecord
             }
         }
         Driver::Disk(paused) => {
-            tracing::info!("repo exceeds memory limit, using disk storage");
+            tracing::debug!("{}: repo exceeds memory limit, using disk storage", did);
 
             // Create temporary directory for disk storage
             let temp_dir = std::env::temp_dir().join(format!("repo-{}", did.replace(':', "-")));
@@ -425,7 +457,7 @@ pub async fn fetch_scrobbles(did: &str, _year: u32) -> Result<Vec<ScrobbleRecord
     }
 
     let scrobbles = dedupe_scrobbles(scrobbles);
-    tracing::info!("found {} play records", scrobbles.len());
+    tracing::debug!("{}: found {} play records", did, scrobbles.len());
 
     Ok(scrobbles)
 }
