@@ -1,12 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { WrappedRoute } from "@/wrapped/formats";
-import { wrappedHead } from "@/wrapped/meta";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Stories first, then a full "everything" recap page.
+// Old links: stories + recap now lives at /wrapped/$handle.
 export const Route = createFileRoute("/wrapped/$handle_/recap")({
-  component: () => {
-    const { handle } = Route.useParams();
-    return <WrappedRoute key={handle} handle={handle} format="recap" />;
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/wrapped/$handle", params: { handle: params.handle }, replace: true });
   },
-  head: ({ params }) => wrappedHead(params.handle),
 });

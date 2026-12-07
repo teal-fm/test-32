@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WrappedRoute } from "@/wrapped/formats";
 import { wrappedHead } from "@/wrapped/meta";
 
-// Tap-through stories.
+// Stories first, then a full "everything" recap page.
 export const Route = createFileRoute("/wrapped/$handle")({
   component: () => {
     const { handle } = Route.useParams();
-    return <WrappedRoute key={handle} handle={handle} format="stories" />;
+    return <WrappedRoute key={handle} handle={handle} format="recap" />;
   },
   head: ({ params }) => wrappedHead(params.handle),
 });

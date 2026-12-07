@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import { YEAR } from "@/wrapped/data";
@@ -14,15 +14,8 @@ export const Route = createFileRoute("/")({
   }),
 });
 
-const FORMATS = [
-  { id: "stories", label: "stories", hint: "like everyone else does" },
-  { id: "recap", label: "stories + recap", hint: "then everything at once" },
-] as const;
-type FormatId = (typeof FORMATS)[number]["id"];
-
 function Home() {
   const [handle, setHandle] = useState("");
-  const [format, setFormat] = useState<FormatId>("stories");
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const reduce = useReducedMotion();
@@ -35,8 +28,7 @@ function Home() {
       return;
     }
     setError("");
-    if (format === "recap") navigate({ to: "/wrapped/$handle/recap", params: { handle: h } });
-    else navigate({ to: "/wrapped/$handle", params: { handle: h } });
+    navigate({ to: "/wrapped/$handle", params: { handle: h } });
   };
 
   return (
@@ -175,21 +167,13 @@ function Home() {
               {error}
             </p>
 
-            <fieldset className="mt-2">
-              <legend className="meta mb-2 text-xs opacity-75 font-sans">your viewing preference</legend>
-              <div className="flex flex-wrap gap-2">
-                {FORMATS.map((f) => (
-                  <label
-                    key={f.id}
-                    className="cursor-pointer rounded-xl border-2 border-[var(--rule)] bg-[var(--bg)] px-3.5 py-2 transition-colors hover:border-[var(--ink)] has-[:checked]:border-[var(--ink)] has-[:checked]:bg-[var(--ink)] has-[:checked]:text-[var(--bg)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ink)]"
-                  >
-                    <input type="radio" name="format" value={f.id} checked={format === f.id} onChange={() => setFormat(f.id)} className="sr-only" />
-                    <span className="block text-sm font-semibold leading-tight">{f.label}</span>
-                    <span className="meta block text-[11px] opacity-75">{f.hint}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <Link
+              to="/global-wrapped/$year"
+              params={{ year: String(YEAR) }}
+              className="meta mt-1 inline-block text-xs uppercase tracking-[0.12em] underline decoration-1 underline-offset-4 hover:opacity-75"
+            >
+              see what everyone on teal.fm played →
+            </Link>
           </form>
           </div>
         </Rise>
