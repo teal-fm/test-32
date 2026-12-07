@@ -65,7 +65,10 @@ import {
   type Mood,
 } from "./ui";
 
-export type Format = "stories" | "scroll" | "recap";
+/** The formats a person can pick for their own year. */
+export type PersonalFormat = "stories" | "recap";
+/** How a slide is laid out; "scroll" is the global page's full-width deck. */
+export type Format = PersonalFormat | "scroll";
 
 export interface SlideActions {
   share: (kind: ShareKind) => void;

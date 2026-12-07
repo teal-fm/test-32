@@ -16,7 +16,6 @@ export const Route = createFileRoute("/")({
 
 const FORMATS = [
   { id: "stories", label: "stories", hint: "like everyone else does" },
-  { id: "scroll", label: "scroll", hint: "one long scroll" },
   { id: "recap", label: "stories + recap", hint: "then everything at once" },
 ] as const;
 type FormatId = (typeof FORMATS)[number]["id"];
@@ -36,9 +35,8 @@ function Home() {
       return;
     }
     setError("");
-    if (format === "stories") navigate({ to: "/wrapped/$handle", params: { handle: h } });
-    else if (format === "scroll") navigate({ to: "/wrapped/$handle/scroll", params: { handle: h } });
-    else navigate({ to: "/wrapped/$handle/recap", params: { handle: h } });
+    if (format === "recap") navigate({ to: "/wrapped/$handle/recap", params: { handle: h } });
+    else navigate({ to: "/wrapped/$handle", params: { handle: h } });
   };
 
   return (

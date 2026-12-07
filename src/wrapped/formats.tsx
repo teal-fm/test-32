@@ -25,12 +25,12 @@ import {
   type WrappedData,
 } from "./data";
 import { useShare } from "./share";
-import { bskyIntent, buildSlides, ShareRow, type Format, type SlideActions, type SlideDef } from "./slides";
+import { bskyIntent, buildSlides, ShareRow, type PersonalFormat, type SlideActions, type SlideDef } from "./slides";
 import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchStamp, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
 
 /* ───────────────────────── shell ───────────────────────── */
 
-export function WrappedRoute({ handle, format }: { handle: string; format: Format }) {
+export function WrappedRoute({ handle, format }: { handle: string; format: PersonalFormat }) {
   const state = useWrapped(handle);
   const { cards, share, busy } = useShare(state.status === "ready" ? state.data : null, handle);
 
@@ -52,7 +52,7 @@ export function WrappedRoute({ handle, format }: { handle: string; format: Forma
   );
 }
 
-function Experience({ d, handle, format, actions }: { d: WrappedData; handle: string; format: Format; actions: Pick<SlideActions, "share" | "busy"> }) {
+function Experience({ d, handle, format, actions }: { d: WrappedData; handle: string; format: PersonalFormat; actions: Pick<SlideActions, "share" | "busy"> }) {
   const x = useMemo(() => derive(d), [d]);
   const slides = useMemo(() => buildSlides(d, x), [d, x]);
   const [showRecap, setShowRecap] = useState(false);
@@ -61,8 +61,6 @@ function Experience({ d, handle, format, actions }: { d: WrappedData; handle: st
   useEffect(() => {
     prefetchCovers(d.top_tracks.slice(0, 10));
   }, [d.top_tracks]);
-
-  if (format === "scroll") return <ScrollStory d={d} x={x} handle={handle} slides={slides} actions={actions} />;
 
   if (format === "recap" && showRecap)
     return (
@@ -109,7 +107,7 @@ function Stories({
   x: Derived;
   handle: string;
   slides: SlideDef[];
-  format: Format;
+  format: PersonalFormat;
   actions: Pick<SlideActions, "share" | "busy">;
   onRestart: () => void;
   onFinish?: () => void;
@@ -353,21 +351,7 @@ function SideButton({ label, onClick, disabled, children }: { label: string; onC
   );
 }
 
-/* ───────────────────────── cinematic scroll ───────────────────────── */
-
-function ScrollStory({ d, x, handle, slides, actions }: { d: WrappedData; x: Derived; handle: string; slides: SlideDef[]; actions: Pick<SlideActions, "share" | "busy"> }) {
-  return (
-    <ScrollDeck
-      badge={`teal.fm · ${d.year}`}
-      sections={slides.map((s) => ({
-        id: s.id,
-        label: s.label,
-        mood: s.mood,
-        render: (active) => <s.Component d={d} x={x} handle={handle} active={active} format="scroll" actions={actions} />,
-      }))}
-    />
-  );
-}
+/* ───────────────────────── scroll deck (global page) ───────────────────────── */
 
 export interface DeckSection {
   id: string;
