@@ -34,6 +34,12 @@ function GlobalWrapped() {
   return <ScrollDeck badge={`teal.fm · everyone · ${year}`} sections={globalSections(state.data)} />;
 }
 
+function ordinal(n: number) {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
 function Percentiles({ title, data, active, format, delay = 0 }: { title: string; data: Array<[number, number]>; active: boolean; format: (v: number) => string; delay?: number }) {
   const rows = data.filter(([p]) => p < 100);
   const logs = rows.map(([, v]) => Math.log10(Math.max(1, v)));
@@ -45,6 +51,7 @@ function Percentiles({ title, data, active, format, delay = 0 }: { title: string
       <p className="meta mb-2 text-xs uppercase tracking-[0.14em] opacity-75">{title}</p>
       <SketchBarChart
         values={logs}
+        labels={rows.map(([p, v]) => `${p === 0 ? "lightest listener" : p === 50 ? "median" : `${ordinal(p)} percentile`} · ${format(v)}`)}
         highlightIndex={medianIdx}
         active={active}
         ariaLabel={`${title}: median ${format(median)}, top 5% ${format(top)}`}
@@ -63,6 +70,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
   const a = g.top_artists[0];
   const t = g.top_tracks[0];
   const hours = Math.round(g.verified_minutes / 60);
+  const catalogDigits = Math.max(4, ...[g.unique_artists, g.unique_tracks].map((v) => v.toLocaleString().length));
 
   s.push({
     id: "intro",
@@ -211,10 +219,13 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
             { v: g.unique_artists, k: "different artists" },
             { v: g.unique_tracks, k: "different songs" },
           ].map((x, i) => (
-            <Rise key={x.k} active={active} delay={0.1 + i * 0.2} y={50}>
-              <p className="display condensed text-[min(22cqw,11rem)] tnum">
-                <CountUp value={x.v} active={active} delay={0.1 + i * 0.2} />
-              </p>
+            <Rise key={x.k} active={active} delay={0.1 + i * 0.2} y={50} className="min-w-0">
+              {/* sized against its own column (each cell is a container), by digit count, so two big counts side by side never collide */}
+              <div className="@container">
+                <p className="display condensed tnum whitespace-nowrap" style={{ fontSize: `min(${(175 / catalogDigits).toFixed(2)}cqw, 11rem)` }}>
+                  <CountUp value={x.v} active={active} delay={0.1 + i * 0.2} />
+                </p>
+              </div>
               <p className="display text-[min(8cqw,3rem)]">{x.k}</p>
             </Rise>
           ))}

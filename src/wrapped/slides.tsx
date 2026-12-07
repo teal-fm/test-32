@@ -875,7 +875,7 @@ function BigThree({ d, x, active, format }: SlideProps) {
         active={active}
         ariaLabel={`top artists share: ${x.top3Share}%`}
         className="mt-[min(7cqw,2.5rem)] h-8 w-full"
-        segments={segs.map((pct, i) => ({ pct, color: colors[i] }))}
+        segments={segs.map((pct, i) => ({ pct, color: colors[i], label: `${top[i].name} · ${Math.round(pct)}%` }))}
       />
       <Rise active={active} delay={1.5} className="mt-4">
         <Note>
@@ -1031,6 +1031,7 @@ function Months({ x, active, format }: SlideProps) {
       <div className="mt-[min(8cqw,3rem)]">
         <SketchBarChart
           values={x.months}
+          labels={x.months.map((v, m) => `${MONTHS[m]} · ${plural(v, "play")}`)}
           highlightIndex={x.peakMonth}
           active={active}
           ariaLabel={`plays by month, peaking in ${MONTHS[x.peakMonth]}`}
@@ -1118,8 +1119,8 @@ function Week({ d, active, format }: SlideProps) {
         active={active}
         className="mt-[min(8cqw,3rem)] h-7 w-full"
         segments={[
-          { pct: (wd / total) * 100, color: "var(--ink)" },
-          { pct: (we / total) * 100, color: "var(--pop)" },
+          { pct: (wd / total) * 100, color: "var(--ink)", label: `weekdays · ${wd.toFixed(1)} hrs/day` },
+          { pct: (we / total) * 100, color: "var(--pop)", label: `weekends · ${we.toFixed(1)} hrs/day` },
         ]}
       />
       <Rise active={active} delay={1.1} className="mt-6">

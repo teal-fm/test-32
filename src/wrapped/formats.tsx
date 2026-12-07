@@ -422,7 +422,7 @@ function ScrollSection({ id, label, onEnter, root, children }: { id: string; lab
 export function SiteFooter({ mood = "paper" }: { mood?: Mood }) {
   return (
     <footer className="meta border-t border-dashed border-[var(--rule)] px-6 py-8 text-center text-xs" {...moodProps(mood)}>
-      data and images from MusicBrainz, Spotify, fanart.tv. all rights reserved by their respective owners. ·{" "}
+      plays from teal.fm on atproto · metadata from MusicBrainz · artwork from Cover Art Archive, Apple Music, Deezer and fanart.tv. images belong to their respective owners. ·{" "}
       <a href="https://teal.fm" className="underline underline-offset-2">
         teal.fm
       </a>
@@ -599,7 +599,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <p className={`${tileLabel} mb-0`}>listening clock</p>
             {x.persona.night ? <SketchMoon className="h-6 w-6 text-[var(--pop)]" /> : <SketchSun className="h-6 w-6 text-[var(--pop)]" />}
           </div>
-          <SketchBarChart values={x.localHours} highlightIndex={x.peakHour} ariaLabel={`peak hour ${hourLabel(x.peakHour, true)}`} />
+          <SketchBarChart values={x.localHours} labels={x.localHours.map((v, h) => `${hourLabel(h)} · ${plural(v, "play")}`)} highlightIndex={x.peakHour} ariaLabel={`peak hour ${hourLabel(x.peakHour, true)}`} />
           <div className="meta mt-1 flex justify-between text-[11px] opacity-70">
             <span>12a</span>
             <span>6a</span>
@@ -618,7 +618,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <p className={`${tileLabel} mb-0`}>month by month</p>
             <SketchFire className="h-6 w-5 text-[var(--pop)]" />
           </div>
-          <SketchBarChart values={x.months} highlightIndex={x.peakMonth} ariaLabel={`peak month ${MONTHS[x.peakMonth]}`} />
+          <SketchBarChart values={x.months} labels={x.months.map((v, m) => `${MONTHS[m]} · ${plural(v, "play")}`)} highlightIndex={x.peakMonth} ariaLabel={`peak month ${MONTHS[x.peakMonth]}`} />
           <div className="meta mt-1 flex justify-between text-[11px] uppercase opacity-70">
             {MONTHS.map((mo) => (
               <span key={mo} className="flex-1 text-center">

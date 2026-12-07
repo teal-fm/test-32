@@ -2,7 +2,7 @@ use axum::{
     body::Body,
     extract::{Path, Query, State},
     http::header,
-    response::{Json, Response},
+    response::{IntoResponse, Json, Response},
     routing::get,
     Router,
 };
@@ -511,29 +511,81 @@ async fn get_wrapped(
     Ok(Json(data))
 }
 
+/// How long a computed global response is served before it is rebuilt in the background.
+const GLOBAL_CACHE_TTL_SECS: f64 = 30.0 * 60.0;
+
+/// Only one global rebuild runs at a time; it is heavy SQL plus image and MusicBrainz lookups.
+static GLOBAL_REBUILD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn global_json(data: GlobalWrappedData) -> Response {
+    (
+        [(header::CACHE_CONTROL, "public, max-age=300")],
+        Json(data),
+    )
+        .into_response()
+}
+
+async fn rebuild_global_wrapped(
+    state: &AppState,
+    year: u32,
+) -> Result<GlobalWrappedData, axum::http::StatusCode> {
+    tracing::info!("calculating global wrapped stats for year {}", year);
+    let data = build_global_wrapped(state, year, None).await?;
+    if let Err(e) = wrapped::cache_global_wrapped(&state.db, year, &data).await {
+        tracing::warn!("failed to cache global wrapped data: {}", e);
+    }
+    Ok(data)
+}
+
 #[axum::debug_handler]
 async fn get_global_wrapped(
     State(state): State<AppState>,
     Path(year): Path<u32>,
     Query(params): Query<GlobalWrappedQuery>,
-) -> Result<Json<GlobalWrappedData>, axum::http::StatusCode> {
-    if let Ok(Some(_cached)) = wrapped::get_cached_global_wrapped(&state.db, year).await {
-        tracing::info!("returning cached global data for year {}", year);
-    } else {
-        tracing::info!("calculating global wrapped stats for year {}", year);
+) -> Result<Response, axum::http::StatusCode> {
+    // A per-user percentile can't come from the shared cache.
+    if let Some(did) = params.did.as_deref() {
+        let data = build_global_wrapped(&state, year, Some(did)).await?;
+        return Ok(Json(data).into_response());
     }
 
-    let user_did = params.did.as_deref();
+    match wrapped::get_cached_global_wrapped::<GlobalWrappedData>(&state.db, year).await {
+        Ok(Some((data, age_secs))) => {
+            // Serve what we have; refresh stale data in the background so no request waits.
+            if age_secs > GLOBAL_CACHE_TTL_SECS {
+                if let Ok(guard) = GLOBAL_REBUILD.try_lock() {
+                    let state = state.clone();
+                    tokio::spawn(async move {
+                        let _guard = guard;
+                        let _ = rebuild_global_wrapped(&state, year).await;
+                    });
+                }
+            }
+            return Ok(global_json(data));
+        }
+        Ok(None) => {}
+        Err(e) => tracing::warn!("failed to read global wrapped cache: {}", e),
+    }
+
+    // Cold cache: the first request builds it, concurrent ones wait and then read it.
+    let _guard = GLOBAL_REBUILD.lock().await;
+    if let Ok(Some((data, _))) = wrapped::get_cached_global_wrapped::<GlobalWrappedData>(&state.db, year).await {
+        return Ok(global_json(data));
+    }
+    Ok(global_json(rebuild_global_wrapped(&state, year).await?))
+}
+
+async fn build_global_wrapped(
+    state: &AppState,
+    year: u32,
+    user_did: Option<&str>,
+) -> Result<GlobalWrappedData, axum::http::StatusCode> {
     let stats = wrapped::calculate_global_wrapped_stats(&state.db, year, user_did)
         .await
         .map_err(|e| {
             tracing::error!("failed to calculate global wrapped stats: {}", e);
             axum::http::StatusCode::INTERNAL_SERVER_ERROR
         })?;
-
-    if let Err(e) = wrapped::cache_global_wrapped(&state.db, year, &stats).await {
-        tracing::warn!("failed to cache global wrapped data: {}", e);
-    }
 
     let top_users = stats
         .top_users
@@ -653,7 +705,7 @@ async fn get_global_wrapped(
         distribution,
     };
 
-    Ok(Json(data))
+    Ok(data)
 }
 
 async fn health_check() -> &'static str {

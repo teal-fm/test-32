@@ -850,37 +850,45 @@ pub async fn calculate_global_wrapped_stats(
     })
 }
 
-pub async fn get_cached_global_wrapped(
+/// wrapped_cache key for the finished global response. Bump the suffix when its shape changes.
+const GLOBAL_CACHE_KEY: &str = "global:v2";
+
+/// The cached global response for a year, with its age in seconds.
+pub async fn get_cached_global_wrapped<T: serde::de::DeserializeOwned>(
     pool: &PgPool,
     year: u32,
-) -> Result<Option<GlobalWrappedStats>> {
+) -> Result<Option<(T, f64)>> {
     let cached = sqlx::query(
-        "SELECT data FROM wrapped_cache WHERE user_did = 'global' AND year = $1",
+        r#"
+        SELECT data,
+               EXTRACT(EPOCH FROM NOW() - COALESCE(created_at, 'epoch'))::DOUBLE PRECISION AS age_secs
+        FROM wrapped_cache
+        WHERE user_did = $1 AND year = $2
+        "#,
     )
+    .bind(GLOBAL_CACHE_KEY)
     .bind(year as i32)
     .fetch_optional(pool)
     .await?;
 
     Ok(cached.and_then(|row| {
-        serde_json::from_value(row.get("data")).ok()
+        let age: f64 = row.get("age_secs");
+        serde_json::from_value(row.get("data")).ok().map(|d| (d, age))
     }))
 }
 
-pub async fn cache_global_wrapped(
-    pool: &PgPool,
-    year: u32,
-    stats: &GlobalWrappedStats,
-) -> Result<()> {
-    let json_data = serde_json::to_value(stats)?;
+pub async fn cache_global_wrapped<T: Serialize>(pool: &PgPool, year: u32, data: &T) -> Result<()> {
+    let json_data = serde_json::to_value(data)?;
 
     sqlx::query(
         r#"
         INSERT INTO wrapped_cache (user_did, year, data)
-        VALUES ('global', $1, $2)
+        VALUES ($1, $2, $3)
         ON CONFLICT (user_did, year)
-        DO UPDATE SET data = $2, created_at = NOW()
+        DO UPDATE SET data = $3, created_at = NOW()
         "#,
     )
+    .bind(GLOBAL_CACHE_KEY)
     .bind(year as i32)
     .bind(json_data)
     .execute(pool)

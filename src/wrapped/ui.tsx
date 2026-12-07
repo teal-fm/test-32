@@ -746,9 +746,23 @@ export function SketchStamp({ children, className = "" }: { children: string; cl
   );
 }
 
-/** Hand-drawn bar chart with sketchy outlines, crayon hatch on peak bar, and wobbly baseline. */
+/** Small ink label that floats over a chart; x/y are percentages of the chart box. */
+function ChartTip({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+  return (
+    <span
+      role="status"
+      className="meta pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-[calc(100%+6px)] whitespace-nowrap rounded-md border-2 border-[var(--ink)] bg-[var(--bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink)] shadow-[2px_2px_0_var(--shadow)]"
+      style={{ left: `clamp(2.5rem, ${x}%, calc(100% - 2.5rem))`, top: `${y}%` }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Hand-drawn bar chart with sketchy outlines, crayon hatch on peak bar, and wobbly baseline. Pass `labels` for a hover/tap readout per bar. */
 export function SketchBarChart({
   values,
+  labels,
   highlightIndex,
   active = true,
   ariaLabel,
@@ -758,6 +772,7 @@ export function SketchBarChart({
   delay = 0,
 }: {
   values: number[];
+  labels?: string[];
   highlightIndex?: number;
   active?: boolean;
   ariaLabel: string;
@@ -766,6 +781,7 @@ export function SketchBarChart({
   highlightColor?: string;
   delay?: number;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...values);
   const n = Math.max(1, values.length);
   const W = 280;
@@ -774,89 +790,117 @@ export function SketchBarChart({
   const bw = (W - gap * (n - 1) - 8) / n;
   const baseY = 93;
   const maxH = 84;
+  const bars = values.map((v, i) => {
+    const h = Math.max(0.04, v / max) * maxH;
+    return { x: 4 + i * (bw + gap), y: baseY - h, h };
+  });
+  const tip = hover !== null && labels?.[hover] ? { ...bars[hover], label: labels[hover] } : null;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={className} role="img" aria-label={ariaLabel}>
-      <g filter="url(#sketch-subtle)">
-        {values.map((v, i) => {
-          const pct = Math.max(0.04, v / max);
-          const h = pct * maxH;
-          const x = 4 + i * (bw + gap);
-          const y = baseY - h;
-          const isPeak = i === highlightIndex;
-          const fill = isPeak ? highlightColor : barColor;
-          return (
-            <g key={i}>
-              <motion.rect
-                x={x}
-                width={Math.max(2, bw)}
-                rx={Math.min(3, bw / 3)}
-                fill={fill}
-                fillOpacity={isPeak ? 0.92 : 0.72}
-                stroke="var(--ink)"
-                strokeOpacity={0.6}
-                strokeWidth="1.15"
-                initial={{ y: baseY, height: 0 }}
-                animate={active ? { y, height: h } : { y: baseY, height: 0 }}
-                transition={{ duration: 0.65, delay: delay + i * 0.022, ease: EASE }}
-              />
-              <motion.rect
-                x={x}
-                width={Math.max(2, bw)}
-                rx={Math.min(3, bw / 3)}
-                fill="url(#crayon-hatch)"
-                opacity={isPeak ? 1 : 0.55}
-                initial={{ y: baseY, height: 0 }}
-                animate={active ? { y, height: h } : { y: baseY, height: 0 }}
-                transition={{ duration: 0.65, delay: delay + i * 0.022, ease: EASE }}
-              />
-            </g>
-          );
-        })}
-        <path
-          d={`M2 ${baseY + 2} C75 ${baseY + 0.5}, 185 ${baseY + 3.5}, ${W - 2} ${baseY + 1.5}`}
-          stroke="var(--ink)"
-          strokeOpacity="0.6"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
+    <div className={`relative ${className}`} onPointerLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-full w-full overflow-visible" role="img" aria-label={ariaLabel}>
+        <g filter="url(#sketch-subtle)">
+          {bars.map(({ x, y, h }, i) => {
+            const isPeak = i === highlightIndex;
+            const fill = isPeak ? highlightColor : barColor;
+            const lit = hover === i;
+            return (
+              <g key={i}>
+                <motion.rect
+                  x={x}
+                  width={Math.max(2, bw)}
+                  rx={Math.min(3, bw / 3)}
+                  fill={fill}
+                  fillOpacity={lit ? 1 : isPeak ? 0.92 : hover !== null ? 0.45 : 0.72}
+                  stroke="var(--ink)"
+                  strokeOpacity={0.6}
+                  strokeWidth="1.15"
+                  initial={{ y: baseY, height: 0 }}
+                  animate={active ? { y, height: h } : { y: baseY, height: 0 }}
+                  transition={{ duration: 0.65, delay: delay + i * 0.022, ease: EASE }}
+                  style={{ transition: "fill-opacity 120ms" }}
+                />
+                <motion.rect
+                  x={x}
+                  width={Math.max(2, bw)}
+                  rx={Math.min(3, bw / 3)}
+                  fill="url(#crayon-hatch)"
+                  opacity={isPeak ? 1 : 0.55}
+                  initial={{ y: baseY, height: 0 }}
+                  animate={active ? { y, height: h } : { y: baseY, height: 0 }}
+                  transition={{ duration: 0.65, delay: delay + i * 0.022, ease: EASE }}
+                />
+              </g>
+            );
+          })}
+          <path
+            d={`M2 ${baseY + 2} C75 ${baseY + 0.5}, 185 ${baseY + 3.5}, ${W - 2} ${baseY + 1.5}`}
+            stroke="var(--ink)"
+            strokeOpacity="0.6"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </g>
+        {labels &&
+          bars.map(({ x }, i) => (
+            <rect
+              key={i}
+              x={x - gap / 2}
+              y={0}
+              width={bw + gap}
+              height={H}
+              fill="transparent"
+              onPointerEnter={() => setHover(i)}
+              onPointerDown={() => setHover(i)}
+            />
+          ))}
+      </svg>
+      {tip && (
+        <ChartTip x={((tip.x + bw / 2) / W) * 100} y={(tip.y / H) * 100}>
+          {tip.label}
+        </ChartTip>
+      )}
+    </div>
   );
 }
 
-/** Hand-drawn horizontal segmented bar with sketchy ink border and crayon hatch. */
+/** Hand-drawn horizontal segmented bar with sketchy ink border and crayon hatch. Segments with a `label` get a hover/tap readout. */
 export function SketchMeter({
   segments,
   active = true,
   ariaLabel,
   className = "h-7 w-full",
 }: {
-  segments: Array<{ pct: number; color: string }>;
+  segments: Array<{ pct: number; color: string; label?: string }>;
   active?: boolean;
   ariaLabel?: string;
   className?: string;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const W = 400;
   const H = 28;
-  let cursor = 3;
   const innerW = W - 6;
+  let cursor = 3;
+  const spans = segments.map((seg) => {
+    const w = Math.max(0, (seg.pct / 100) * innerW);
+    const x = cursor;
+    cursor += w;
+    return { ...seg, x, w };
+  });
+  const tip = hover !== null && spans[hover]?.label ? spans[hover] : null;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={className} role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={!ariaLabel}>
-      <g filter="url(#sketch-subtle)">
-        <rect x="3" y="3" width={innerW} height={H - 6} rx="8" fill="var(--soft)" />
-        {segments.map((seg, i) => {
-          const w = Math.max(0, (seg.pct / 100) * innerW);
-          const x = cursor;
-          cursor += w;
-          return (
-            <g key={i}>
+    <div className={`relative ${className}`} onPointerLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-full w-full" role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={!ariaLabel}>
+        <g filter="url(#sketch-subtle)">
+          <rect x="3" y="3" width={innerW} height={H - 6} rx="8" fill="var(--soft)" />
+          {spans.map(({ x, w, color }, i) => (
+            <g key={i} opacity={hover !== null && hover !== i ? 0.6 : 1} style={{ transition: "opacity 120ms" }}>
               <motion.rect
                 x={x}
                 y="3"
                 height={H - 6}
-                fill={seg.color}
+                fill={color}
                 initial={{ width: 0 }}
                 animate={{ width: active ? w : 0 }}
                 transition={{ duration: 0.9, delay: 0.55 + i * 0.2, ease: EASE }}
@@ -871,11 +915,19 @@ export function SketchMeter({
                 transition={{ duration: 0.9, delay: 0.55 + i * 0.2, ease: EASE }}
               />
             </g>
-          );
-        })}
-        <rect x="3" y="3" width={innerW} height={H - 6} rx="8" fill="none" stroke="var(--ink)" strokeWidth="2.2" />
-      </g>
-    </svg>
+          ))}
+          <rect x="3" y="3" width={innerW} height={H - 6} rx="8" fill="none" stroke="var(--ink)" strokeWidth="2.2" />
+        </g>
+        {spans.map(({ x, w, label }, i) =>
+          label ? <rect key={i} x={x} y={0} width={w} height={H} fill="transparent" onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)} /> : null,
+        )}
+      </svg>
+      {tip && (
+        <ChartTip x={((tip.x + tip.w / 2) / W) * 100} y={0}>
+          {tip.label}
+        </ChartTip>
+      )}
+    </div>
   );
 }
 
