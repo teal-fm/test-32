@@ -1469,6 +1469,25 @@ export function ErrorScreen({
 
 /* ───────────────────────── die-cut stickers ───────────────────────── */
 
+/**
+ * An artist, track or album linking to its teal.fm page in a new tab.
+ * `data-interactive` keeps story taps on it from flipping the page.
+ */
+export function TealLink({ href, className = "", style, children }: { href: string; className?: string; style?: CSSProperties; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-interactive
+      style={style}
+      className={`pointer-events-auto cursor-pointer decoration-1 underline-offset-[0.18em] hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${className}`}
+    >
+      {children}
+    </a>
+  );
+}
+
 export function Sticker({
   children,
   tilt = -4,

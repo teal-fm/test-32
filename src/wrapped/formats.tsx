@@ -16,6 +16,8 @@ import {
   buddyName,
   buddyUrl,
   compareYears,
+  tealArtistUrl,
+  tealTrackUrl,
   derive,
   fmtDuration,
   hourLabel,
@@ -28,7 +30,7 @@ import {
 } from "./data";
 import { useShare } from "./share";
 import { bskyIntent, buildSlides, ShareRow, type PersonalFormat, type SlideActions, type SlideDef } from "./slides";
-import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchArrow, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
+import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchArrow, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchSun, Sticker, TealLink, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
 
 /* ───────────────────────── shell ───────────────────────── */
 
@@ -548,6 +550,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
           <ol className="grid grid-cols-2 gap-4 @xl:grid-cols-5">
             {d.top_artists.slice(0, 10).map((a, i) => (
               <li key={a.name} className={i === 0 ? "col-span-2 min-w-0 @xl:row-span-2" : "min-w-0"}>
+                <TealLink href={tealArtistUrl(a.name)} className="block">
                 <div className="relative">
                   <div className={i === 0 ? "taped" : "rounded-xl border-2 border-[var(--ink)] bg-[var(--mat)] p-1 shadow-[2px_3px_0_var(--shadow)]"}>
                     <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-full rounded-lg" />
@@ -558,6 +561,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
                 </div>
                 <p className={`mt-2 truncate leading-tight ${i === 0 ? "display text-2xl" : "text-base font-semibold tracking-[-0.01em]"}`}>{a.name}</p>
                 <p className="meta text-xs opacity-70">{plural(a.plays, "play")}</p>
+                </TealLink>
               </li>
             ))}
           </ol>
@@ -576,11 +580,13 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             {d.top_tracks.slice(0, 10).map((t, i) => (
               <li key={`${t.title}-${t.artist}`} className="flex min-w-0 items-center gap-3 border-b border-dashed border-[var(--rule)] pb-2.5">
                 <span className="meta w-[2.5ch] shrink-0 text-right text-sm font-bold text-[var(--pop)]">{String(i + 1).padStart(2, "0")}</span>
-                <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="h-12 w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-semibold leading-tight">{t.title}</p>
-                  <p className="truncate text-xs opacity-70">{t.artist}</p>
-                </div>
+                <TealLink href={tealTrackUrl(t.artist, t.title)} className="flex min-w-0 flex-1 items-center gap-3">
+                  <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="h-12 w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-base font-semibold leading-tight">{t.title}</p>
+                    <p className="truncate text-xs opacity-70">{t.artist}</p>
+                  </div>
+                </TealLink>
                 <span className="meta shrink-0 text-xs font-medium">{t.plays}×</span>
               </li>
             ))}

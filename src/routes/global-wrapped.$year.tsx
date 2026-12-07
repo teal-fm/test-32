@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useEffect } from "react";
-import { artistImage, plural, useGlobalWrapped, type GlobalWrappedData } from "@/wrapped/data";
+import { artistImage, plural, tealArtistUrl, tealTrackUrl, useGlobalWrapped, type GlobalWrappedData } from "@/wrapped/data";
 import { ScrollDeck, type DeckSection } from "@/wrapped/formats";
 import { fit, Kicker, Lede, Note, SlideFrame } from "@/wrapped/slides";
-import { ArtistPhoto, CountUp, Cover, Disc, ErrorScreen, Handwritten, LoadingScreen, Pop, prefetchCovers, Rise, SketchBarChart, SketchCrown, SketchDivider, SketchFlower, SketchGlobe, SketchHeadphones, SketchHeart, SketchRainbow, SketchUnderline, Sticker, StickerBolt, StickerBoombox, StickerCD, StickerCrown, StickerFlame, StickerFlower, StickerHeadphones, StickerHeartBadge, StickerMixtape, StickerNotes, StickerPlanet, StickerRainbowCloud, StickerSmiley, StickerStar, StickerVinyl, TapeStrip } from "@/wrapped/ui";
+import { ArtistPhoto, CountUp, Cover, Disc, ErrorScreen, Handwritten, LoadingScreen, Pop, prefetchCovers, Rise, SketchBarChart, SketchCrown, SketchDivider, SketchFlower, SketchGlobe, SketchHeadphones, SketchHeart, SketchRainbow, SketchUnderline, Sticker, StickerBolt, StickerBoombox, StickerCD, StickerCrown, StickerFlame, StickerFlower, StickerHeadphones, StickerHeartBadge, StickerMixtape, StickerNotes, StickerPlanet, StickerRainbowCloud, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, TealLink } from "@/wrapped/ui";
 
 export const Route = createFileRoute("/global-wrapped/$year")({
   component: GlobalWrapped,
@@ -253,14 +253,14 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           <div className="@2xl:flex @2xl:items-end @2xl:gap-12">
             <Pop active={active} tilt={-2} className="relative w-[56cqw] max-w-[20rem] shrink-0">
               <TapeStrip variant="striped" className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 rotate-2" />
-              <div className="taped">
+              <TealLink href={tealArtistUrl(a.name)} className="taped block">
                 <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-full rounded-md" />
-              </div>
+              </TealLink>
             </Pop>
             <div className="min-w-0 flex-1">
               <Rise active={active} delay={0.2} y={40}>
                 <h2 className="display mt-6 break-words" style={{ fontSize: fit(a.name, 16, 8) }}>
-                  {a.name}
+                  <TealLink href={tealArtistUrl(a.name)}>{a.name}</TealLink>
                 </h2>
               </Rise>
               <Rise active={active} delay={0.4} className="mt-4">
@@ -299,11 +299,13 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
             {g.top_artists.slice(1, 10).map((x, i) => (
               <Rise as="li" key={x.name} active={active} delay={0.1 + i * 0.06} y={16} className="flex min-w-0 items-center gap-4 border-b border-dashed border-[var(--rule)] pb-[min(3cqw,1rem)]">
                 <span className="meta w-[2.5ch] shrink-0 text-right text-sm font-bold text-[var(--pop)]">{String(i + 2).padStart(2, "0")}</span>
-                <ArtistPhoto name={x.name} src={artistImage(x)} className="aspect-square w-14 shrink-0 rounded-xl border-2 border-[var(--ink)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[min(4.8cqw,1.35rem)] font-semibold leading-tight tracking-[-0.015em]">{x.name}</p>
-                  <p className="meta text-xs opacity-70">{plural(x.plays, "play")}</p>
-                </div>
+                <TealLink href={tealArtistUrl(x.name)} className="flex min-w-0 flex-1 items-center gap-4">
+                  <ArtistPhoto name={x.name} src={artistImage(x)} className="aspect-square w-14 shrink-0 rounded-xl border-2 border-[var(--ink)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[min(4.8cqw,1.35rem)] font-semibold leading-tight tracking-[-0.015em]">{x.name}</p>
+                    <p className="meta text-xs opacity-70">{plural(x.plays, "play")}</p>
+                  </div>
+                </TealLink>
               </Rise>
             ))}
           </ol>
@@ -342,20 +344,20 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
               </motion.div>
               <Pop active={active} tilt={-2} className="relative">
                 <TapeStrip variant="coral" className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 -rotate-2" />
-                <div className="taped">
+                <TealLink href={tealTrackUrl(t.artist, t.title)} className="taped block">
                   <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="aspect-square w-full rounded-sm" />
-                </div>
+                </TealLink>
               </Pop>
             </div>
             <div className="min-w-0 flex-1">
               <Rise active={active} delay={0.25} y={40}>
                 <h2 className="display break-words" style={{ fontSize: fit(t.title, 15, 8) }}>
-                  {t.title}
+                  <TealLink href={tealTrackUrl(t.artist, t.title)}>{t.title}</TealLink>
                 </h2>
               </Rise>
               <Rise active={active} delay={0.4} className="mt-3">
                 <Lede>
-                  {t.artist} · <span className="meta text-[0.8em] text-[var(--pop)]">{plural(t.plays, "play")}</span>
+                  <TealLink href={tealArtistUrl(t.artist)}>{t.artist}</TealLink> · <span className="meta text-[0.8em] text-[var(--pop)]">{plural(t.plays, "play")}</span>
                 </Lede>
               </Rise>
             </div>
@@ -392,11 +394,13 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
             {g.top_tracks.slice(1, 10).map((x, i) => (
               <Rise as="li" key={`${x.title}-${x.artist}`} active={active} delay={0.1 + i * 0.06} y={16} className="flex min-w-0 items-center gap-3 border-b border-dashed border-[var(--rule)] pb-2.5">
                 <span className="meta w-[2.5ch] shrink-0 text-right text-sm font-bold text-[var(--pop)]">{String(i + 2).padStart(2, "0")}</span>
-                <Cover title={x.title} artist={x.artist} releaseMbId={x.release_mb_id} releaseName={x.release_name} className="h-12 w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[min(4.6cqw,1.15rem)] font-semibold leading-tight">{x.title}</p>
-                  <p className="truncate text-xs opacity-70">{x.artist}</p>
-                </div>
+                <TealLink href={tealTrackUrl(x.artist, x.title)} className="flex min-w-0 flex-1 items-center gap-3">
+                  <Cover title={x.title} artist={x.artist} releaseMbId={x.release_mb_id} releaseName={x.release_name} className="h-12 w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[min(4.6cqw,1.15rem)] font-semibold leading-tight">{x.title}</p>
+                    <p className="truncate text-xs opacity-70">{x.artist}</p>
+                  </div>
+                </TealLink>
                 <span className="meta shrink-0 text-xs font-medium">{x.plays}×</span>
               </Rise>
             ))}

@@ -7,6 +7,9 @@ import {
   buddyName,
   buddyUrl,
   compareYears,
+  tealAlbumUrl,
+  tealArtistUrl,
+  tealTrackUrl,
   fmtDuration,
   hourLabel,
   MONTHS,
@@ -26,6 +29,7 @@ import {
   moodProps,
   Pop,
   Rise,
+  TealLink,
   SketchArrow,
   SketchBarChart,
   SketchCassette,
@@ -446,9 +450,9 @@ function Discovery({ d, active, format }: SlideProps) {
               className="absolute"
               style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.s}%` }}
             >
-              <div className="rounded-full border-2 border-[var(--ink)] bg-[var(--mat)] p-1 shadow-[3px_4px_0_var(--shadow)]">
+              <TealLink href={tealArtistUrl(a.name)} className="block rounded-full border-2 border-[var(--ink)] bg-[var(--mat)] p-1 shadow-[3px_4px_0_var(--shadow)] transition-transform hover:scale-[1.04]">
                 <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-full rounded-full" />
-              </div>
+              </TealLink>
             </Pop>
           );
         })}
@@ -532,9 +536,9 @@ function TopArtist({ d, active, format }: SlideProps) {
             <SketchRays className="mx-auto mb-1 h-7 w-28 text-[var(--pop)]" />
             <div className="relative">
               <TapeStrip variant="dotted" className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 rotate-2" />
-              <div className="taped">
+              <TealLink href={tealArtistUrl(a.name)} className="taped block">
                 <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-full rounded-md" />
-              </div>
+              </TealLink>
               <Pop
                 active={revealed}
                 delay={0.4}
@@ -550,7 +554,7 @@ function TopArtist({ d, active, format }: SlideProps) {
           <div className="min-w-0 flex-1">
             <Rise active={revealed} delay={0.2} y={40}>
               <h2 className="display mt-[min(6cqw,2rem)] break-words" style={{ fontSize: fit(a.name, 17, 8.5) }}>
-                {a.name}
+                <TealLink href={tealArtistUrl(a.name)}>{a.name}</TealLink>
               </h2>
             </Rise>
             <Rise active={revealed} delay={0.45} className="mt-4 flex gap-6 tnum">
@@ -636,13 +640,15 @@ function Rotation({ d, active, format }: SlideProps) {
         {rows.map((a, i) => (
           <Rise as="li" key={a.name} active={active} delay={0.2 + i * 0.12} y={20} className="flex min-w-0 items-center gap-[min(4cqw,1.25rem)] border-b border-dashed border-[var(--rule)] pb-[min(3cqw,0.9rem)]">
             <RowNum n={i + 2} />
-            <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-[14cqw] max-w-16 shrink-0 rounded-xl border-2 border-[var(--ink)] shadow-[2px_3px_0_var(--shadow)]" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[min(5.6cqw,1.55rem)] font-semibold leading-tight tracking-[-0.015em]">{a.name}</p>
-              <p className="meta text-[min(3.4cqw,0.85rem)] opacity-75">
-                {plural(a.plays, "play")} · {Math.round(a.minutes / 60).toLocaleString()} hrs
-              </p>
-            </div>
+            <TealLink href={tealArtistUrl(a.name)} className="flex min-w-0 flex-1 items-center gap-[min(4cqw,1.25rem)]">
+              <ArtistPhoto name={a.name} src={artistImage(a)} className="aspect-square w-[14cqw] max-w-16 shrink-0 rounded-xl border-2 border-[var(--ink)] shadow-[2px_3px_0_var(--shadow)]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[min(5.6cqw,1.55rem)] font-semibold leading-tight tracking-[-0.015em]">{a.name}</p>
+                <p className="meta text-[min(3.4cqw,0.85rem)] opacity-75">
+                  {plural(a.plays, "play")} · {Math.round(a.minutes / 60).toLocaleString()} hrs
+                </p>
+              </div>
+            </TealLink>
           </Rise>
         ))}
       </ol>
@@ -709,21 +715,26 @@ function TopTrack({ d, active, format }: SlideProps) {
           </motion.div>
           <Pop active={active} tilt={-2} className="relative">
             <TapeStrip variant="teal" className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 -rotate-2" />
-            <div className="taped">
+            <TealLink href={tealTrackUrl(t.artist, t.title)} className="taped block">
               <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="aspect-square w-full rounded-sm" />
-            </div>
+            </TealLink>
           </Pop>
         </div>
         <div className="min-w-0 flex-1">
           <Rise active={active} delay={0.3} y={40}>
             <h2 className="display break-words" style={{ fontSize: fit(t.title, 16, 8) }}>
-              {t.title}
+              <TealLink href={tealTrackUrl(t.artist, t.title)}>{t.title}</TealLink>
             </h2>
           </Rise>
           <Rise active={active} delay={0.45} className="mt-3">
             <Lede>
-              {t.artist}
-              {t.release_name && t.release_name !== t.title && <span className="opacity-70"> · {t.release_name}</span>}
+              <TealLink href={tealArtistUrl(t.artist)}>{t.artist}</TealLink>
+              {t.release_name && t.release_name !== t.title && (
+                <span className="opacity-70">
+                  {" · "}
+                  <TealLink href={tealAlbumUrl(t.artist, t.release_name)}>{t.release_name}</TealLink>
+                </span>
+              )}
             </Lede>
           </Rise>
           <Rise active={active} delay={0.9} className="mt-[min(6cqw,2rem)] flex items-baseline gap-3">
@@ -791,11 +802,13 @@ function OnRepeat({ d, active, format }: SlideProps) {
         {rows.map((t, i) => (
           <Rise as="li" key={`${t.title}-${t.artist}`} active={active} delay={0.12 + i * 0.07} y={16} className="flex min-w-0 items-center gap-[min(3.2cqw,0.9rem)] border-b border-dashed border-[var(--rule)] pb-[min(1.8cqw,0.5rem)]">
             <span className="meta w-[2.5ch] shrink-0 text-right text-[min(4.2cqw,1rem)] font-bold text-[var(--pop)]">{String(i + 2).padStart(2, "0")}</span>
-            <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="aspect-square w-[10cqw] max-w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[min(4.4cqw,1.15rem)] font-semibold leading-tight">{t.title}</p>
-              <p className="truncate text-[min(3.4cqw,0.85rem)] opacity-70">{t.artist}</p>
-            </div>
+            <TealLink href={tealTrackUrl(t.artist, t.title)} className="flex min-w-0 flex-1 items-center gap-[min(3.2cqw,0.9rem)]">
+              <Cover title={t.title} artist={t.artist} releaseMbId={t.release_mb_id} releaseName={t.release_name} className="aspect-square w-[10cqw] max-w-12 shrink-0 rounded-md border-2 border-[var(--ink)]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[min(4.4cqw,1.15rem)] font-semibold leading-tight">{t.title}</p>
+                <p className="truncate text-[min(3.4cqw,0.85rem)] opacity-70">{t.artist}</p>
+              </div>
+            </TealLink>
             <span className="meta shrink-0 text-[min(3.5cqw,0.85rem)] opacity-80">{t.plays}×</span>
           </Rise>
         ))}
@@ -1481,16 +1494,16 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
       </Rise>
       <div className="mt-[min(5cqw,1.75rem)] grid grid-cols-2 gap-x-[min(5cqw,2rem)] gap-y-4">
         {[
-          { title: "top artists", rows: d.top_artists.slice(0, 5).map((a) => a.name) },
-          { title: "top songs", rows: d.top_tracks.slice(0, 5).map((t) => t.title) },
+          { title: "top artists", rows: d.top_artists.slice(0, 5).map((a) => ({ label: a.name, href: tealArtistUrl(a.name) })) },
+          { title: "top songs", rows: d.top_tracks.slice(0, 5).map((t) => ({ label: t.title, href: tealTrackUrl(t.artist, t.title) })) },
         ].map((col, ci) => (
           <Rise key={col.title} active={active} delay={0.15 + ci * 0.1} className="min-w-0">
             <p className="font-hand mb-2 text-[1.4rem] leading-none text-[var(--pop)]">{col.title}</p>
             <ol className="space-y-1">
               {col.rows.map((r, i) => (
-                <li key={r + i} className="flex items-baseline gap-2 text-[min(4.2cqw,1.1rem)] font-medium leading-tight">
+                <li key={r.href} className="flex items-baseline gap-2 text-[min(4.2cqw,1.1rem)] font-medium leading-tight">
                   <span className="meta w-[1.4ch] shrink-0 text-xs opacity-60">{i + 1}</span>
-                  <span className="min-w-0 truncate">{r}</span>
+                  <TealLink href={r.href} className="min-w-0 truncate">{r.label}</TealLink>
                 </li>
               ))}
             </ol>

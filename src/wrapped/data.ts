@@ -306,6 +306,12 @@ export function bskyIntent(handle: string) {
   return `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
 }
 
+/* teal.fm pages for artists, tracks and albums (opened in a new tab). */
+const tealUrl = (...parts: string[]) => `https://teal.fm/${parts.map(encodeURIComponent).join("/")}`;
+export const tealArtistUrl = (artist: string) => tealUrl("artist", artist);
+export const tealTrackUrl = (artist: string, title: string) => tealUrl("track", artist, title);
+export const tealAlbumUrl = (artist: string, album: string) => tealUrl("album", artist, album);
+
 /** A buddy's teal.fm profile, by handle when we have one. */
 export function buddyUrl(b: Buddy) {
   return `https://teal.fm/profile/${encodeURIComponent(b.handle || b.did)}`;
