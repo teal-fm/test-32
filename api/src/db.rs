@@ -228,6 +228,33 @@ pub async fn insert_user_plays(
         .await?;
         inserted += result.rows_affected();
     }
+
+    // Plays migrated from fm.teal.alpha.feed.play to fm.teal.feed.play exist
+    // under both URIs. A single fetch dedupes them, but an earlier import may
+    // have stored the legacy copy, so drop legacy rows that now have a
+    // current twin (same rule as atproto::dedupe_scrobbles).
+    let removed = sqlx::query(
+        r#"
+        DELETE FROM user_plays a
+        WHERE a.user_did = $1
+          AND a.uri LIKE 'at://%/fm.teal.alpha.feed.play/%'
+          AND EXISTS (
+            SELECT 1 FROM user_plays b
+            WHERE b.user_did = a.user_did
+              AND b.uri LIKE 'at://%/fm.teal.feed.play/%'
+              AND b.played_at = a.played_at
+              AND lower(b.track_name) = lower(a.track_name)
+          )
+        "#,
+    )
+    .bind(user_did)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if removed > 0 {
+        tracing::info!("{user_did}: removed {removed} legacy plays duplicated by migrated copies");
+    }
+
     tx.commit().await?;
     Ok(inserted)
 }
