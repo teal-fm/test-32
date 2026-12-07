@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   artistImage,
+  bskyIntent,
   buddyName,
   buddyUrl,
   fmtDuration,
@@ -1437,10 +1438,7 @@ export function ShareRow({ actions, compact = false }: { actions: SlideActions; 
   );
 }
 
-export function bskyIntent(handle: string) {
-  const text = `my ${YEAR} year in music, tracked on teal.fm 🎧\n\nhttps://yearinmusic.teal.fm/wrapped/${handle}`;
-  return `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
-}
+export { bskyIntent };
 
 function Summary({ d, x, handle, active, format, actions }: SlideProps) {
   const wide = format === "scroll";

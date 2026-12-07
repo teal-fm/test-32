@@ -1,7 +1,7 @@
 import html2canvas from "html2canvas-pro";
 import { Check, Copy, Download, Grid, Minus, Moon, Plus, RotateCcw, RotateCw, Shuffle, Sun, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { artistImage, derive, SITE, type TopArtist, type TopTrack, type WrappedData } from "./data";
+import { artistImage, bskyIntent, derive, SITE, type TopArtist, type TopTrack, type WrappedData } from "./data";
 import {
   DARK_MOODS,
   LIGHT_MOODS,
@@ -1258,6 +1258,14 @@ function ShareStudioModal({
                 {copyState === "copied" ? <Check className="h-4 w-4 text-[var(--pop)]" /> : <Copy className="h-4 w-4" />}
                 {copyState === "busy" ? "copying…" : copyState === "copied" ? "copied!" : copyState === "failed" ? "unavailable" : "copy"}
               </button>
+              <a
+                href={bskyIntent(handle)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ink)] bg-[var(--ink)] px-4 text-sm font-semibold text-[var(--bg)] shadow-[2px_3px_0_var(--shadow)] hover:opacity-85"
+              >
+                post on bluesky
+              </a>
             </div>
           </div>
         </div>

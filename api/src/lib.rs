@@ -264,11 +264,11 @@ async fn get_wrapped(
 
     if let Ok(Some(mut cached)) = db::get_cached_wrapped(&state.db, did, year).await {
         tracing::info!("returning cached data for {} year {}", did, year);
-        // Cached wrapped data never expires, so fill in artist photos that
-        // weren't found when it was built (image sources change over time).
-        let mut filled = false;
-        for artist in cached.top_artists.iter_mut().filter(|a| a.image_url.is_none()) {
-            if let Ok(Some(url)) = fanart::get_artist_image(
+        // Cached wrapped data never expires, but artist photos do (sources
+        // change and get better), so re-resolve them. Usually these are
+        // artist_images cache hits; after a source change they're refetched.
+        let lookups = cached.top_artists.iter().map(|artist| {
+            fanart::get_artist_image(
                 &state.db,
                 artist.mb_id.as_deref(),
                 &artist.name,
@@ -276,13 +276,18 @@ async fn get_wrapped(
                 &state.spotify_client_secret,
                 &state.fanart_api_key,
             )
-            .await
-            {
-                artist.image_url = Some(url);
-                filled = true;
+        });
+        let results = join_all(lookups).await;
+        let mut changed = false;
+        for (artist, result) in cached.top_artists.iter_mut().zip(results) {
+            if let Ok(Some(url)) = result {
+                if artist.image_url.as_deref() != Some(url.as_str()) {
+                    artist.image_url = Some(url);
+                    changed = true;
+                }
             }
         }
-        if filled {
+        if changed {
             if let Err(e) = db::cache_wrapped(&state.db, did, year, &cached).await {
                 tracing::warn!("failed to update cached wrapped data: {}", e);
             }
@@ -638,139 +643,66 @@ async fn get_og_image(
     Path(year): Path<u32>,
     Query(params): Query<OgImageQuery>,
 ) -> Result<Response, axum::http::StatusCode> {
-    let handle = &params.handle;
+    let handle = params.handle.trim().trim_start_matches('@');
+    if !is_valid_identifier(handle) {
+        return Err(axum::http::StatusCode::BAD_REQUEST);
+    }
 
-    // Check for cached OG image on disk first
+    // Cached on disk; bump the version when the design changes so old cards regenerate.
+    // The identifier is validated above, so the file name can't leave ./images/og.
     let cache_dir = std::path::Path::new("./images/og");
-    let cache_filename = format!("{}_{}.png", handle.replace('.', "_"), year);
-    let cache_path = cache_dir.join(&cache_filename);
+    let safe_handle = handle.replace(['.', ':'], "_");
+    let cache_path = cache_dir.join(format!("{}_{}_v2.png", safe_handle, year));
 
     if cache_path.exists() {
         tracing::info!("serving cached OG image for {} (year {})", handle, year);
         let file = File::open(&cache_path)
             .await
             .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)?;
-        let stream = ReaderStream::new(file);
-        let body = Body::from_stream(stream);
-
         return Ok(Response::builder()
             .header(header::CONTENT_TYPE, "image/png")
             .header(header::CACHE_CONTROL, "public, max-age=86400")
-            .body(body)
+            .body(Body::from_stream(ReaderStream::new(file)))
             .unwrap());
     }
 
-    // Resolve handle to DID
     let did = atproto::resolve_handle_to_did(handle).await.map_err(|e| {
         tracing::error!("failed to resolve handle {}: {}", handle, e);
         axum::http::StatusCode::NOT_FOUND
     })?;
 
-    // Try to get cached wrapped data first
-    let wrapped_data = if let Ok(Some(cached)) = db::get_cached_wrapped(&state.db, &did, year).await
-    {
-        Some(cached)
+    // Links may use a DID; show the handle on the card when there is one.
+    let display = if handle.starts_with("did:") {
+        atproto::resolve_handle(&did).await.ok().flatten().unwrap_or_else(|| handle.to_string())
     } else {
-        // Try to calculate it
-        match wrapped::calculate_wrapped_stats(&state.db, &did, year).await {
-            Ok(stats) => {
-                // Get profile picture
-                let mut profile_picture: Option<String> = None;
-                let mut top_artists: Vec<TopArtist> = Vec::new();
-
-                // Get profile picture
-                if let Ok(Some(pfp)) = atproto::fetch_profile_picture(&did).await {
-                    profile_picture = Some(pfp);
-                }
-
-                // Get top artist with image for OG background
-                if let Some((name, plays, minutes, mb_id)) = stats.top_artists.first() {
-                    let image_url = fanart::get_artist_image(
-                        &state.db,
-                        mb_id.as_deref(),
-                        name,
-                        &state.spotify_client_id,
-                        &state.spotify_client_secret,
-                        &state.fanart_api_key,
-                    )
-                    .await
-                    .ok()
-                    .flatten();
-
-                    top_artists.push(TopArtist {
-                        name: name.clone(),
-                        plays: *plays,
-                        minutes: *minutes,
-                        mb_id: mb_id.clone(),
-                        image_url,
-                        top_track: None,
-                        top_track_plays: None,
-                        top_track_duration_ms: None,
-                    });
-                }
-
-                Some(WrappedData {
-                    year,
-                    total_minutes: stats.total_minutes,
-                    total_plays: stats.total_plays,
-                    top_artists,
-                    top_tracks: vec![],
-                    new_artists_count: 0,
-                    activity_graph: vec![],
-                    weekday_avg_minutes: 0.0,
-                    weekend_avg_minutes: 0.0,
-                    longest_streak: 0,
-                    days_active: 0,
-                    similar_users: None,
-                    avg_track_length_ms: 0,
-                    listening_diversity: 0.0,
-                    hourly_distribution: [0; 24],
-                    top_hour: 0,
-                    longest_session_minutes: 0,
-                    profile_picture,
-                })
-            }
-            Err(_) => None,
-        }
+        handle.to_string()
     };
 
-    // Extract necessary data for OG image
-    let profile_picture = wrapped_data
-        .as_ref()
-        .and_then(|d| d.profile_picture.clone());
-    let top_artist_image = wrapped_data
-        .as_ref()
-        .and_then(|d| d.top_artists.first())
-        .and_then(|a| a.image_url.clone());
+    let card = match db::get_cached_wrapped(&state.db, &did, year).await {
+        Ok(Some(d)) => og_card_from_cache(&state, &display, year, d).await,
+        _ => og_card_from_stats(&state, &display, &did, year).await,
+    };
 
     tracing::info!(
-        "generating OG image for {} (year {}), profile_pic: {}, artist_bg: {}",
+        "generating OG image for {} (year {}): {} artists, {} tracks",
         handle,
         year,
-        profile_picture.is_some(),
-        top_artist_image.is_some()
+        card.artists.len(),
+        card.tracks.len()
     );
 
-    // Generate the OG image
-    let image_bytes = og_image::generate_og_image(
-        handle,
-        year,
-        profile_picture.as_deref(),
-        top_artist_image.as_deref(),
-    )
-    .await
-    .map_err(|e| {
+    let image_bytes = og_image::generate_og_image(&card).await.map_err(|e| {
         tracing::error!("failed to generate OG image: {}", e);
         axum::http::StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    // Cache the generated image to disk
-    if let Err(e) = tokio::fs::create_dir_all(cache_dir).await {
-        tracing::warn!("failed to create og_images cache directory: {}", e);
-    } else if let Err(e) = tokio::fs::write(&cache_path, &image_bytes).await {
-        tracing::warn!("failed to cache OG image to disk: {}", e);
-    } else {
-        tracing::info!("cached OG image to {}", cache_path.display());
+    // Only keep cards that had something to show; an empty year may fill in later.
+    if !card.artists.is_empty() {
+        if let Err(e) = tokio::fs::create_dir_all(cache_dir).await {
+            tracing::warn!("failed to create og_images cache directory: {}", e);
+        } else if let Err(e) = tokio::fs::write(&cache_path, &image_bytes).await {
+            tracing::warn!("failed to cache OG image to disk: {}", e);
+        }
     }
 
     Ok(Response::builder()
@@ -778,6 +710,85 @@ async fn get_og_image(
         .header(header::CACHE_CONTROL, "public, max-age=86400") // 24 hours
         .body(Body::from(image_bytes))
         .unwrap())
+}
+
+/// An atproto handle or DID: 1–253 chars of `[A-Za-z0-9.:_-]`, not starting with '.'.
+fn is_valid_identifier(id: &str) -> bool {
+    (1..=253).contains(&id.len())
+        && !id.starts_with('.')
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '_' | '-'))
+}
+
+async fn og_artist_image(state: &AppState, mb_id: Option<&str>, name: &str) -> Option<String> {
+    fanart::get_artist_image(
+        &state.db,
+        mb_id,
+        name,
+        &state.spotify_client_id,
+        &state.spotify_client_secret,
+        &state.fanart_api_key,
+    )
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn og_card_from_cache(state: &AppState, handle: &str, year: u32, d: WrappedData) -> og_image::OgCard {
+    // Resolve photos fresh (cache hits, usually): the cached wrapped data may
+    // hold paths from older, staler image sources.
+    let top: Vec<_> = d.top_artists.into_iter().take(5).collect();
+    let fresh = join_all(top.iter().map(|a| og_artist_image(state, a.mb_id.as_deref(), &a.name))).await;
+    let artists = top
+        .into_iter()
+        .zip(fresh)
+        .map(|(a, image)| og_image::OgArtist { name: a.name, plays: a.plays, image: image.or(a.image_url) })
+        .collect();
+    og_image::OgCard {
+        handle: handle.to_string(),
+        year,
+        total_minutes: d.total_minutes,
+        total_plays: d.total_plays,
+        avatar: d.profile_picture,
+        artists,
+        tracks: d
+            .top_tracks
+            .into_iter()
+            .take(5)
+            .map(|t| og_image::OgTrack { title: t.title, artist: t.artist, release_mb_id: t.release_mb_id })
+            .collect(),
+    }
+}
+
+async fn og_card_from_stats(state: &AppState, handle: &str, did: &str, year: u32) -> og_image::OgCard {
+    let mut card = og_image::OgCard {
+        handle: handle.to_string(),
+        year,
+        total_minutes: 0.0,
+        total_plays: 0,
+        avatar: atproto::fetch_profile_picture(did).await.ok().flatten(),
+        artists: Vec::new(),
+        tracks: Vec::new(),
+    };
+    let Ok(stats) = wrapped::calculate_wrapped_stats(&state.db, did, year).await else {
+        return card;
+    };
+    card.total_minutes = stats.total_minutes;
+    card.total_plays = stats.total_plays;
+    for (name, plays, _minutes, mb_id) in stats.top_artists.into_iter().take(5) {
+        let image = og_artist_image(state, mb_id.as_deref(), &name).await;
+        card.artists.push(og_image::OgArtist { name, plays, image });
+    }
+    card.tracks = stats
+        .top_tracks
+        .into_iter()
+        .take(5)
+        .map(|((title, artist), _plays, metadata)| og_image::OgTrack {
+            title,
+            artist,
+            release_mb_id: metadata.release_mb_id,
+        })
+        .collect();
+    card
 }
 
 async fn serve_image(Path(filename): Path<String>) -> Result<Response, axum::http::StatusCode> {
@@ -851,4 +862,18 @@ pub async fn run() {
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
+}
+
+#[cfg(test)]
+mod og_tests {
+    use super::is_valid_identifier;
+
+    #[test]
+    fn og_identifiers() {
+        assert!(is_valid_identifier("mmatt.net"));
+        assert!(is_valid_identifier("did:plc:tas6hj2xjrqben5653v5kohk"));
+        for bad in ["", "../etc", "/etc/passwd", "a/b", ".hidden", "a b", "x\\y", &"a".repeat(254)] {
+            assert!(!is_valid_identifier(bad), "{bad:?} should be rejected");
+        }
+    }
 }

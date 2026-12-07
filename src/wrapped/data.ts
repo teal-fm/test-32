@@ -282,6 +282,16 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
+/**
+ * Bluesky composer link for sharing a wrapped. teal.fm is a mention, not a
+ * bare domain: Bluesky builds the link card from the first link in the post,
+ * and that should be the wrapped page (whose og:image is the top-5s card).
+ */
+export function bskyIntent(handle: string) {
+  const text = `my ${YEAR} year in music, tracked on @teal.fm 🎧\n\nhttps://${SITE}/wrapped/${handle}`;
+  return `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
+}
+
 /** A buddy's teal.fm profile, by handle when we have one. */
 export function buddyUrl(b: Buddy) {
   return `https://teal.fm/profile/${encodeURIComponent(b.handle || b.did)}`;

@@ -44,8 +44,10 @@ struct SpotifyTokenResponse {
     access_token: String,
 }
 
-/// Bumped when lookup sources change, so misses recorded by older code are retried.
-const MISS_SOURCE: &str = "none:v2";
+/// Bumped when lookup sources change. Hits and misses recorded under another
+/// version are looked up again, and new files get new names so browsers and
+/// CDNs don't keep serving the old photo.
+const SOURCE_VERSION: &str = "v3";
 /// How long a miss under the current sources is trusted before trying again.
 const MISS_TTL_SECS: i64 = 24 * 60 * 60;
 /// How long a found image is kept before refreshing.
@@ -87,8 +89,9 @@ fn file_stem(key: &str) -> String {
     format!("n-{h:016x}")
 }
 
-/// Finds a photo for an artist, trying fanart.tv (by MusicBrainz ID), then
-/// Deezer (by name), then Spotify. Found images are stored under ./images.
+/// Finds a photo for an artist, preferring the sources with the most current
+/// press photos: Apple Music, then Deezer, then fanart.tv (by MusicBrainz ID),
+/// then Spotify. Found images are stored under ./images.
 pub async fn get_artist_image(
     pool: &PgPool,
     mb_id: Option<&str>,
@@ -114,18 +117,14 @@ pub async fn get_artist_image(
 
     let client = Client::builder()
         .timeout(std::time::Duration::from_secs(15))
-        .user_agent("teal-wrapped-api")
+        .user_agent("Mozilla/5.0 (compatible; teal-wrapped-api)")
         .build()?;
     let mut found: Option<(String, &str)> = None;
 
-    if let Some(id) = mbid {
-        if !fanart_api_key.is_empty() {
-            match fetch_fanart_image(&client, id, fanart_api_key).await {
-                Ok(Some(url)) => found = Some((url, "fanart")),
-                Ok(None) => {}
-                Err(e) => tracing::warn!("fanart fetch error for {}: {}", artist_name, e),
-            }
-        }
+    match fetch_apple_image(&client, artist_name).await {
+        Ok(Some(url)) => found = Some((url, "apple")),
+        Ok(None) => tracing::debug!("no apple music image found for {}", artist_name),
+        Err(e) => tracing::warn!("apple music fetch error for {}: {}", artist_name, e),
     }
 
     if found.is_none() {
@@ -136,6 +135,20 @@ pub async fn get_artist_image(
         }
     }
 
+    if found.is_none() {
+        if let Some(id) = mbid {
+            if !fanart_api_key.is_empty() {
+                match fetch_fanart_image(&client, id, fanart_api_key).await {
+                    Ok(Some(url)) => found = Some((url, "fanart")),
+                    Ok(None) => {}
+                    Err(e) => tracing::warn!("fanart fetch error for {}: {}", artist_name, e),
+                }
+            }
+        }
+    }
+
+    // Spotify's search has returned 403 for this app since 2026-04; kept last
+    // in case access comes back.
     if found.is_none() && !spotify_client_id.is_empty() && !spotify_client_secret.is_empty() {
         match fetch_spotify_image(&client, artist_name, spotify_client_id, spotify_client_secret).await {
             Ok(Some(url)) => found = Some((url, "spotify")),
@@ -145,18 +158,90 @@ pub async fn get_artist_image(
     }
 
     if let Some((url, source)) = found {
-        match download_and_store_image(&client, &file_stem(&key), &url).await {
+        let stem = format!("{}-{SOURCE_VERSION}", file_stem(&key));
+        match download_and_store_image(&client, &stem, &url).await {
             Ok(local_path) => {
                 tracing::info!("found {} image for {}", source, artist_name);
-                cache_image(pool, &key, Some(&local_path), source).await?;
+                cache_image(pool, &key, Some(&local_path), &format!("{source}:{SOURCE_VERSION}")).await?;
                 return Ok(Some(local_path));
             }
             Err(e) => tracing::warn!("failed to download image for {}: {}", artist_name, e),
         }
     }
 
-    cache_image(pool, &key, None, MISS_SOURCE).await?;
+    cache_image(pool, &key, None, &format!("none:{SOURCE_VERSION}")).await?;
     Ok(None)
+}
+
+#[derive(Debug, Deserialize)]
+struct ItunesArtistSearch {
+    #[serde(default)]
+    results: Vec<ItunesArtist>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ItunesArtist {
+    artist_name: String,
+    artist_link_url: Option<String>,
+}
+
+/// Apple Music has the most current artist photos, but no public API for
+/// them: find the artist with the iTunes Search API, then read the photo
+/// from their Apple Music page's og:image. Only Apple's artist-photo assets
+/// (AMCArtistImages, Features) are used; other og:images are album art.
+async fn fetch_apple_image(client: &Client, artist_name: &str) -> Result<Option<String>, anyhow::Error> {
+    let wanted = normalize_name(artist_name);
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let response = client
+        .get("https://itunes.apple.com/search")
+        .query(&[("entity", "musicArtist"), ("limit", "5"), ("term", artist_name)])
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let search: ItunesArtistSearch = response.json().await?;
+    let Some(link) = search
+        .results
+        .into_iter()
+        .find(|a| normalize_name(&a.artist_name) == wanted)
+        .and_then(|a| a.artist_link_url)
+    else {
+        return Ok(None);
+    };
+    let link = link.split('?').next().unwrap_or(&link);
+
+    let page = client.get(link).send().await?;
+    if !page.status().is_success() {
+        return Ok(None);
+    }
+    let html = page.text().await?;
+    Ok(apple_og_image(&html).and_then(|u| apple_square_photo(&u)))
+}
+
+fn apple_og_image(html: &str) -> Option<String> {
+    let at = html.find(r#"property="og:image""#)?;
+    let tag_start = html[..at].rfind('<')?;
+    let tag = &html[tag_start..at + html[at..].find('>')?];
+    let content = tag.split(r#"content=""#).nth(1)?;
+    Some(content[..content.find('"')?].replace("&amp;", "&"))
+}
+
+/// `…/AMCArtistImages221/…/x.png/1200x630cw.png` → `…/x.png/1000x1000bb.jpg`
+/// (the og:image is a circle-cropped social card; `bb` is the plain image).
+fn apple_square_photo(url: &str) -> Option<String> {
+    if !url.starts_with("https://") || !(url.contains("/AMCArtistImages") || url.contains("/Features")) {
+        return None;
+    }
+    let (base, last) = url.rsplit_once('/')?;
+    let dims = last.split(['.', 'c', 'b']).next()?;
+    if !dims.contains('x') || !dims.chars().all(|c| c.is_ascii_digit() || c == 'x') {
+        return None;
+    }
+    Some(format!("{base}/1000x1000bb.jpg"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -338,9 +423,10 @@ async fn check_cache(pool: &PgPool, key: &str) -> Result<Cached, anyhow::Error> 
     };
     let age = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64 - cached_at;
 
+    let current = source.as_deref().is_some_and(|s| s.ends_with(&format!(":{SOURCE_VERSION}")));
     Ok(match image_url {
-        Some(path) if age < HIT_TTL_SECS && image_exists(&path).await => Cached::Hit(path),
-        None if source.as_deref() == Some(MISS_SOURCE) && age < MISS_TTL_SECS => Cached::Miss,
+        Some(path) if current && age < HIT_TTL_SECS && image_exists(&path).await => Cached::Hit(path),
+        None if current && age < MISS_TTL_SECS => Cached::Miss,
         _ => Cached::Unknown,
     })
 }
@@ -393,6 +479,29 @@ mod tests {
         assert_eq!(file_stem("f4b6e451-5dce-4842-a555-f793892299b3"), "f4b6e451-5dce-4842-a555-f793892299b3");
         let stem = file_stem("name:../../etc");
         assert!(stem.starts_with("n-") && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    }
+
+    #[test]
+    fn apple_photo_urls() {
+        let html = r#"<meta name="x"><meta property="og:image" content="https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/e4/9b/ce/e49b/ami-identity-x_cropped.png/1200x630cw.png"><meta property="og:image:alt" content="y">"#;
+        let og = apple_og_image(html).unwrap();
+        assert_eq!(
+            apple_square_photo(&og).as_deref(),
+            Some("https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/e4/9b/ce/e49b/ami-identity-x_cropped.png/1000x1000bb.jpg")
+        );
+        // album art used as a stand-in isn't an artist photo
+        assert!(apple_square_photo("https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/a2/pr_source.png/1200x630cw.png").is_none());
+    }
+
+    /// Hits the real Apple Music pages: `cargo test -- --ignored apple`.
+    #[tokio::test]
+    #[ignore]
+    async fn apple_finds_current_photos() {
+        let client = Client::builder().user_agent("Mozilla/5.0 (compatible; teal-wrapped-api)").build().unwrap();
+        for name in ["Charli xcx", "Bladee", "Jane Remover", "Porter Robinson"] {
+            let url = fetch_apple_image(&client, name).await.unwrap();
+            assert!(url.as_deref().is_some_and(|u| u.ends_with("/1000x1000bb.jpg")), "{name}: {url:?}");
+        }
     }
 
     /// Hits the real Deezer API: `cargo test -- --ignored deezer`.
