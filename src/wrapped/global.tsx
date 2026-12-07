@@ -199,7 +199,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
             </p>
           </Rise>
           <Rise active={active} delay={0.25}>
-            <p className="display text-[min(10cqw,4.5rem)]">plays, scrobbled.</p>
+            <p className="display text-[min(10cqw,4.5rem)]">plays, stamped.</p>
           </Rise>
           <Rise active={active} delay={0.6} className="mt-6 max-w-2xl">
             <Lede>

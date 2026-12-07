@@ -146,7 +146,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           </p>
         </Rise>
         <Rise active={active} delay={0.3} className="mt-3 max-w-2xl">
-          <Lede>listeners scrobbled their {g.year} to teal.fm, every play stored in their own atproto repo.</Lede>
+          <Lede>listeners tracked their {g.year} on teal.fm, every play stored in their own atproto repo.</Lede>
         </Rise>
       </SlideFrame>
     ),
