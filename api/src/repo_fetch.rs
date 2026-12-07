@@ -13,7 +13,7 @@
 //! bulk import never hammers a small self-hosted PDS. `IMPORT_SOURCE=hubble`
 //! reads every repo from Hubble instead.
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, Result};
 use bytes::Bytes;
 use reqwest::{header, Client, StatusCode};
 use std::collections::HashMap;
