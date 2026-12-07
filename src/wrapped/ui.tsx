@@ -1484,7 +1484,7 @@ export function Sticker({
 }) {
   return (
     <Pop active={active} delay={delay} tilt={tilt} className={`pointer-events-none select-none ${className}`}>
-      <div className="drop-shadow-[2px_3px_0_var(--shadow)]">{children}</div>
+      <div data-sticker className="drop-shadow-[2px_3px_0_var(--shadow)]">{children}</div>
     </Pop>
   );
 }

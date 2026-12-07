@@ -511,7 +511,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
       <main className="mx-auto grid max-w-6xl grid-cols-2 gap-5 px-4 pb-16 sm:grid-cols-6 sm:gap-6 sm:px-6">
         {/* headline numbers */}
         <Tile mood="teal" tape="left-8 -rotate-2" tapeVariant="striped" tilt="sm:-rotate-[0.6deg]" className="col-span-2 sm:col-span-4">
-          <Sticker tilt={10} className="hidden sm:block absolute -right-5 -bottom-5 z-20">
+          <Sticker tilt={10} className="hidden sm:block absolute -right-5 -bottom-5 -z-10">
             <StickerBolt className="h-14 w-12" />
           </Sticker>
           <div className="mb-2 flex items-center justify-between">
@@ -536,7 +536,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
 
         {/* top artists */}
         <Tile mood="paper" tape="right-10 rotate-2" tapeVariant="coral" tilt="sm:rotate-[0.35deg]" className="col-span-2 sm:col-span-6">
-          <Sticker tilt={-8} className="hidden sm:block absolute -top-5 left-8 z-20">
+          <Sticker tilt={-8} className="hidden sm:block absolute -top-9 left-48 -z-10">
             <StickerCrown className="h-12 w-16" />
           </Sticker>
           <div className="mb-2 flex items-center justify-between">
@@ -563,7 +563,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
 
         {/* top tracks */}
         <Tile mood="ink" className="col-span-2 sm:col-span-6">
-          <Sticker tilt={8} className="hidden sm:block absolute -right-4 -top-5 z-20">
+          <Sticker tilt={8} className="hidden sm:block absolute -right-4 -top-5 -z-10">
             <StickerMixtape className="h-13 w-18" />
           </Sticker>
           <div className="mb-2 flex items-center justify-between">
@@ -603,7 +603,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
           <p className="meta mt-1 text-xs">peak hour: {hourLabel(x.peakHour, true)}</p>
         </Tile>
         <Tile mood="teal" tape="left-10 -rotate-1" tapeVariant="yellow" tilt="sm:rotate-[0.5deg]" className="col-span-2 sm:col-span-3">
-          <Sticker tilt={-9} className="hidden sm:block absolute -right-4 -bottom-5 z-20">
+          <Sticker tilt={-9} className="hidden sm:block absolute -right-4 -bottom-5 -z-10">
             <StickerSmiley className="h-14 w-14" />
           </Sticker>
           <div className="mb-2 flex items-center justify-between">
@@ -642,7 +642,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
 
         {(d.similar_users ?? []).length > 0 && (
           <Tile mood="paper" className="col-span-2 sm:col-span-6">
-            <Sticker tilt={-8} className="hidden sm:block absolute -left-4 -top-5 z-20">
+            <Sticker tilt={-8} className="hidden sm:block absolute -left-11 -top-9 -z-10">
               <StickerFlower className="h-13 w-13" />
             </Sticker>
             <div className="mb-2 flex items-center justify-between">
@@ -675,7 +675,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
         )}
 
         <Tile mood="coral" tape="left-10 -rotate-2" tapeVariant="teal" tilt="sm:-rotate-[0.4deg]" className="col-span-2 sm:col-span-6">
-          <Sticker tilt={10} className="hidden sm:block absolute -right-4 -top-5 z-20">
+          <Sticker tilt={10} className="hidden sm:block absolute -right-4 -top-5 -z-10">
             <StickerHeartBadge className="h-14 w-15" />
           </Sticker>
           <div className="grid gap-6 @3xl:grid-cols-[1.2fr_1fr] @3xl:items-end">
