@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   artistImage,
   buddyName,
+  buddyUrl,
   derive,
   fmtDuration,
   hourLabel,
@@ -26,7 +27,7 @@ import {
 } from "./data";
 import { useShare } from "./share";
 import { bskyIntent, buildSlides, ShareRow, type PersonalFormat, type SlideActions, type SlideDef } from "./slides";
-import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchStamp, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
+import { ArtistPhoto, Cover, ErrorScreen, Handwritten, LoadingScreen, moodProps, MotionSettledContext, prefetchCovers, SketchBarChart, SketchCassette, SketchClock, SketchCrown, SketchFire, SketchFlower, SketchHeadphones, SketchHeart, SketchHighlight, SketchMoon, SketchNote, SketchRainbow, SketchSparkle, SketchSun, Sticker, StickerBolt, StickerBoombox, StickerCrown, StickerFlower, StickerHeartBadge, StickerMixtape, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, ThemeToggle, type Mood, type TapeVariant } from "./ui";
 
 /* ───────────────────────── shell ───────────────────────── */
 
@@ -471,7 +472,6 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <Link to="/" className="meta rounded-full border-2 border-[var(--ink)] bg-[var(--card)] px-3 py-1 text-xs font-semibold shadow-[2px_2px_0_var(--shadow)] hover:-translate-y-0.5 transition-transform">
               teal.fm · {d.year}
             </Link>
-            <SketchStamp className="hidden sm:inline-block">vol. 26</SketchStamp>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onReplay} className="meta rounded-full border-2 border-[var(--rule)] bg-[var(--card)] px-3 py-1 text-xs font-medium hover:border-[var(--ink)]">
@@ -652,7 +652,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
             <ul className="grid grid-cols-1 gap-3 @2xl:grid-cols-3">
               {(d.similar_users ?? []).slice(0, 3).map((b, i) => (
                 <li key={b.did} className="min-w-0">
-                  <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 rounded-xl border-2 border-[var(--rule)] bg-[var(--soft)] p-3 text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
+                  <a href={buddyUrl(b)} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 rounded-xl border-2 border-[var(--rule)] bg-[var(--soft)] p-3 text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
                     {b.profile_picture ? (
                       <img src={b.profile_picture} alt="" className="h-12 w-12 shrink-0 rounded-full border-2 border-[var(--ink)] object-cover" />
                     ) : (

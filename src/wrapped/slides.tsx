@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   artistImage,
   buddyName,
+  buddyUrl,
   fmtDuration,
   hourLabel,
   MONTHS,
@@ -1394,7 +1395,7 @@ function Buddies({ d, active, format }: SlideProps) {
       <ul className="grid grid-cols-1 gap-[min(3.5cqw,1rem)] @3xl:grid-cols-3">
         {buddies.map((b, i) => (
           <Rise as="li" key={b.did} active={active} delay={0.25 + i * 0.15} y={24} className="cutout min-w-0 p-[min(4cqw,1.25rem)]">
-            <a href={`https://bsky.app/profile/${b.did}`} target="_blank" rel="noopener noreferrer" className="pointer-events-auto flex min-w-0 items-center gap-3 hover:opacity-80" data-interactive>
+            <a href={buddyUrl(b)} target="_blank" rel="noopener noreferrer" className="pointer-events-auto flex min-w-0 items-center gap-3 hover:opacity-80" data-interactive>
               {b.profile_picture ? (
                 <img src={b.profile_picture} alt="" className="aspect-square w-12 shrink-0 rounded-full border-2 border-[var(--ink)] object-cover" />
               ) : (

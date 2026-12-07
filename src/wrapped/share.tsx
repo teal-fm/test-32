@@ -1,7 +1,7 @@
 import html2canvas from "html2canvas-pro";
 import { Check, Copy, Download, Grid, Minus, Moon, Plus, RotateCcw, RotateCw, Shuffle, Sun, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { artistImage, derive, SITE, type WrappedData } from "./data";
+import { artistImage, derive, SITE, type TopArtist, type TopTrack, type WrappedData } from "./data";
 import {
   DARK_MOODS,
   LIGHT_MOODS,
@@ -349,6 +349,58 @@ const labelStyle: CSSProperties = {
   textTransform: "uppercase",
 };
 
+/** Square thumbnail for a summary-card row; falls back to initials on a tinted tile. */
+function RowThumb({ src, label, ink, tint, round = false }: { src?: string | null; label: string; ink: string; tint: string; round?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  const style: CSSProperties = {
+    width: 60,
+    height: 60,
+    flexShrink: 0,
+    borderRadius: round ? "50%" : 10,
+    border: `3px solid ${ink}`,
+    boxShadow: "3px 4px 0 rgba(0, 0, 0, 0.2)",
+    objectFit: "cover",
+    marginRight: 18,
+  };
+  if (src && !broken) {
+    return <img src={src} alt="" crossOrigin="anonymous" onError={() => setBroken(true)} style={style} />;
+  }
+  const initials =
+    label
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase() || "♪";
+  return (
+    <div
+      style={{
+        ...style,
+        background: tint,
+        display: "grid",
+        placeItems: "center",
+        fontFamily: MONO_FONT,
+        fontSize: 22,
+        fontWeight: 700,
+        color: ink,
+      }}
+    >
+      {initials}
+    </div>
+  );
+}
+
+function ArtistThumb({ artist, ink, tint }: { artist: TopArtist; ink: string; tint: string }) {
+  return <RowThumb src={artistImage(artist)} label={artist.name} ink={ink} tint={tint} round />;
+}
+
+function TrackThumb({ track, ink, tint }: { track: TopTrack; ink: string; tint: string }) {
+  const { src } = useResolvedCover(track.title, track.artist, track.release_mb_id, track.release_name);
+  return <RowThumb src={src} label={track.title} ink={ink} tint={tint} />;
+}
+
 function Footer({
   handle,
   avatar,
@@ -536,25 +588,27 @@ function ShareCardView({
             <ShareDivider color={m.ink} style={{ marginTop: 44 }} />
             <div className="grid grid-cols-2" style={{ gap: 48, marginTop: 32 }}>
               {[
-                { title: "top artists", rows: d.top_artists.slice(0, 5).map((r) => r.name) },
-                { title: "top songs", rows: d.top_tracks.slice(0, 5).map((r) => r.title) },
+                {
+                  title: "top artists",
+                  rows: d.top_artists.slice(0, 5).map((r) => ({
+                    key: `a:${r.name}`,
+                    label: r.name,
+                    thumb: <ArtistThumb artist={r} ink={m.ink} tint={m.accent} />,
+                  })),
+                },
+                {
+                  title: "top songs",
+                  rows: d.top_tracks.slice(0, 5).map((r) => ({
+                    key: `t:${r.artist}:${r.title}`,
+                    label: r.title,
+                    thumb: <TrackThumb track={r} ink={m.ink} tint={m.accent} />,
+                  })),
+                },
               ].map((c) => (
                 <div key={c.title} style={{ minWidth: 0 }}>
-                  <p style={{ ...kicker(m.pop), fontSize: 40, marginBottom: 18 }}>{c.title}</p>
+                  <p style={{ ...kicker(m.pop), fontSize: 40, marginBottom: 20 }}>{c.title}</p>
                   {c.rows.map((r, i) => (
-                    <p
-                      key={r + i}
-                      style={{
-                        fontFamily: BODY_FONT,
-                        fontSize: 34,
-                        fontWeight: 600,
-                        lineHeight: 1.42,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        letterSpacing: "-0.015em",
-                      }}
-                    >
+                    <div key={r.key + i} style={{ display: "flex", alignItems: "center", minWidth: 0, marginBottom: 16 }}>
                       <span
                         style={{
                           fontFamily: MONO_FONT,
@@ -567,12 +621,28 @@ function ShareCardView({
                           marginRight: 14,
                           display: "inline-block",
                           lineHeight: 1.1,
+                          flexShrink: 0,
                         }}
                       >
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      {r}
-                    </p>
+                      {r.thumb}
+                      <p
+                        style={{
+                          fontFamily: BODY_FONT,
+                          fontSize: 32,
+                          fontWeight: 600,
+                          lineHeight: 1.2,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          letterSpacing: "-0.015em",
+                          minWidth: 0,
+                        }}
+                      >
+                        {r.label}
+                      </p>
+                    </div>
                   ))}
                 </div>
               ))}

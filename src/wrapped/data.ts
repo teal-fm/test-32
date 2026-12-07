@@ -282,6 +282,11 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
+/** A buddy's teal.fm profile, by handle when we have one. */
+export function buddyUrl(b: Buddy) {
+  return `https://teal.fm/profile/${encodeURIComponent(b.handle || b.did)}`;
+}
+
 export function buddyName(b: Buddy) {
   if (b.handle) return `@${b.handle}`;
   return b.did.length > 22 ? `${b.did.slice(0, 20)}…` : b.did;
