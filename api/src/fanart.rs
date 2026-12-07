@@ -44,84 +44,166 @@ struct SpotifyTokenResponse {
     access_token: String,
 }
 
+/// Bumped when lookup sources change, so misses recorded by older code are retried.
+const MISS_SOURCE: &str = "none:v2";
+/// How long a miss under the current sources is trusted before trying again.
+const MISS_TTL_SECS: i64 = 24 * 60 * 60;
+/// How long a found image is kept before refreshing.
+const HIT_TTL_SECS: i64 = 30 * 24 * 60 * 60;
+
+/// Cache key for an artist: the bare MusicBrainz ID when there is one,
+/// otherwise `name:<normalized name>`.
+fn cache_key(mb_id: Option<&str>, artist_name: &str) -> String {
+    match mb_id
+        .map(|id| id.trim())
+        .map(|id| id.strip_prefix("mbid:").unwrap_or(id).trim())
+        .filter(|id| !id.is_empty())
+    {
+        Some(id) => id.to_string(),
+        None => format!("name:{}", normalize_name(artist_name)),
+    }
+}
+
+/// Lowercased letters and digits only, so "Underscores" matches "underscores"
+/// and "Charli XCX" matches "Charli xcx".
+fn normalize_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// A filesystem-safe file stem for a cache key (MBIDs are already safe).
+fn file_stem(key: &str) -> String {
+    if key.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return key.to_string();
+    }
+    // FNV-1a: stable across builds, unlike std's DefaultHasher.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in key.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("n-{h:016x}")
+}
+
+/// Finds a photo for an artist, trying fanart.tv (by MusicBrainz ID), then
+/// Deezer (by name), then Spotify. Found images are stored under ./images.
 pub async fn get_artist_image(
     pool: &PgPool,
-    mb_id: &str,
+    mb_id: Option<&str>,
     artist_name: &str,
     spotify_client_id: &str,
     spotify_client_secret: &str,
     fanart_api_key: &str,
 ) -> Result<Option<String>, anyhow::Error> {
-    // fm.teal.feed.play stores MusicBrainz IDs as `mbid:<uuid>`; fanart.tv, the image
-    // cache, and the image filenames all use the bare UUID.
-    let mb_id = mb_id.trim().strip_prefix("mbid:").unwrap_or(mb_id.trim());
-
-    // Check cache first
-    if let Some(cached_path) = check_cache(pool, mb_id).await? {
-        tracing::debug!("using cached image for {}: {}", artist_name, cached_path);
-        return Ok(Some(cached_path));
+    let key = cache_key(mb_id, artist_name);
+    if key == "name:" {
+        return Ok(None);
     }
+    let mbid = (!key.starts_with("name:")).then_some(key.as_str());
 
-    let client = Client::new();
-    let mut image_url: Option<String> = None;
-    let mut source = "none";
-
-    // Try Spotify first
-    if !spotify_client_id.is_empty() && !spotify_client_secret.is_empty() {
-        tracing::debug!("trying spotify for artist: {}", artist_name);
-        match fetch_spotify_image(
-            &client,
-            artist_name,
-            spotify_client_id,
-            spotify_client_secret,
-        )
-        .await
-        {
-            Ok(Some(url)) => {
-                tracing::info!("found spotify image for {}", artist_name);
-                image_url = Some(url);
-                source = "spotify";
-            }
-            Ok(None) => {
-                tracing::debug!("no spotify image found for {}", artist_name);
-            }
-            Err(e) => {
-                tracing::warn!("spotify fetch error for {}: {}", artist_name, e);
-            }
+    match check_cache(pool, &key).await? {
+        Cached::Hit(path) => {
+            tracing::debug!("using cached image for {}: {}", artist_name, path);
+            return Ok(Some(path));
         }
-    } else {
-        tracing::debug!("spotify credentials not set, skipping");
+        Cached::Miss => return Ok(None),
+        Cached::Unknown => {}
     }
 
-    // Fallback to fanart.tv
-    if image_url.is_none() && !fanart_api_key.is_empty() {
-        if let Ok(Some(url)) = fetch_fanart_image(&client, mb_id, fanart_api_key).await {
-            image_url = Some(url);
-            source = "fanart";
+    let client = Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("teal-wrapped-api")
+        .build()?;
+    let mut found: Option<(String, &str)> = None;
+
+    if let Some(id) = mbid {
+        if !fanart_api_key.is_empty() {
+            match fetch_fanart_image(&client, id, fanart_api_key).await {
+                Ok(Some(url)) => found = Some((url, "fanart")),
+                Ok(None) => {}
+                Err(e) => tracing::warn!("fanart fetch error for {}: {}", artist_name, e),
+            }
         }
     }
 
-    // Download and store the image locally
-    if let Some(url) = image_url {
-        match download_and_store_image(&client, mb_id, &url).await {
+    if found.is_none() {
+        match fetch_deezer_image(&client, artist_name).await {
+            Ok(Some(url)) => found = Some((url, "deezer")),
+            Ok(None) => tracing::debug!("no deezer image found for {}", artist_name),
+            Err(e) => tracing::warn!("deezer fetch error for {}: {}", artist_name, e),
+        }
+    }
+
+    if found.is_none() && !spotify_client_id.is_empty() && !spotify_client_secret.is_empty() {
+        match fetch_spotify_image(&client, artist_name, spotify_client_id, spotify_client_secret).await {
+            Ok(Some(url)) => found = Some((url, "spotify")),
+            Ok(None) => tracing::debug!("no spotify image found for {}", artist_name),
+            Err(e) => tracing::warn!("spotify fetch error for {}: {}", artist_name, e),
+        }
+    }
+
+    if let Some((url, source)) = found {
+        match download_and_store_image(&client, &file_stem(&key), &url).await {
             Ok(local_path) => {
-                cache_image(pool, mb_id, Some(&local_path), source).await?;
+                tracing::info!("found {} image for {}", source, artist_name);
+                cache_image(pool, &key, Some(&local_path), source).await?;
                 return Ok(Some(local_path));
             }
-            Err(e) => {
-                tracing::warn!("failed to download image for {}: {}", mb_id, e);
-            }
+            Err(e) => tracing::warn!("failed to download image for {}: {}", artist_name, e),
         }
     }
 
-    // Cache the miss to avoid repeated API calls
-    cache_image(pool, mb_id, None, "none").await?;
+    cache_image(pool, &key, None, MISS_SOURCE).await?;
     Ok(None)
+}
+
+#[derive(Debug, Deserialize)]
+struct DeezerSearch {
+    #[serde(default)]
+    data: Vec<DeezerArtist>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeezerArtist {
+    name: String,
+    picture_xl: Option<String>,
+    #[serde(default)]
+    nb_fan: u64,
+}
+
+/// Deezer's public search needs no key. Only an exact (normalized) name match
+/// is used, and Deezer's grey placeholder (an empty image hash) is skipped.
+async fn fetch_deezer_image(client: &Client, artist_name: &str) -> Result<Option<String>, anyhow::Error> {
+    let wanted = normalize_name(artist_name);
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let response = client
+        .get("https://api.deezer.com/search/artist")
+        .query(&[("q", artist_name), ("limit", "10")])
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let search: DeezerSearch = response.json().await?;
+    Ok(search
+        .data
+        .into_iter()
+        .filter(|a| normalize_name(&a.name) == wanted)
+        .filter_map(|a| {
+            let url = a.picture_xl.filter(|u| !u.is_empty() && !u.contains("/artist//"))?;
+            Some((a.nb_fan, url))
+        })
+        .max_by_key(|(fans, _)| *fans)
+        .map(|(_, url)| url))
 }
 
 async fn download_and_store_image(
     client: &Client,
-    mb_id: &str,
+    stem: &str,
     image_url: &str,
 ) -> Result<String, anyhow::Error> {
     // Create images directory if it doesn't exist
@@ -129,8 +211,11 @@ async fn download_and_store_image(
     fs::create_dir_all(&images_dir).await?;
 
     // Download the image
-    let response = client.get(image_url).send().await?;
+    let response = client.get(image_url).send().await?.error_for_status()?;
     let bytes = response.bytes().await?;
+    if bytes.is_empty() {
+        anyhow::bail!("empty image from {image_url}");
+    }
 
     // Determine file extension from URL or content-type
     let extension = image_url
@@ -147,7 +232,7 @@ async fn download_and_store_image(
         .unwrap_or("jpg");
 
     // Save to disk
-    let filename = format!("{}.{}", mb_id, extension);
+    let filename = format!("{}.{}", stem, extension);
     let filepath = images_dir.join(&filename);
 
     let mut file = fs::File::create(&filepath).await?;
@@ -233,29 +318,41 @@ async fn fetch_fanart_image(
     Ok(image_url)
 }
 
-async fn check_cache(pool: &PgPool, mb_id: &str) -> Result<Option<String>, anyhow::Error> {
-    let result = sqlx::query!(
-        r#"
-        SELECT image_url, cached_at
-        FROM artist_images
-        WHERE mb_id = $1
-        "#,
-        mb_id
+enum Cached {
+    Hit(String),
+    /// A recent miss under the current sources; don't ask the APIs again yet.
+    Miss,
+    Unknown,
+}
+
+async fn check_cache(pool: &PgPool, key: &str) -> Result<Cached, anyhow::Error> {
+    let row = sqlx::query_as::<_, (Option<String>, Option<String>, i64)>(
+        "SELECT image_url, image_source, cached_at FROM artist_images WHERE mb_id = $1",
     )
+    .bind(key)
     .fetch_optional(pool)
     .await?;
 
-    if let Some(record) = result {
-        // Cache for 30 days
-        let cache_duration = 30 * 24 * 60 * 60; // 30 days in seconds
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64;
+    let Some((image_url, source, cached_at)) = row else {
+        return Ok(Cached::Unknown);
+    };
+    let age = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64 - cached_at;
 
-        if now - record.cached_at < cache_duration {
-            return Ok(record.image_url);
+    Ok(match image_url {
+        Some(path) if age < HIT_TTL_SECS && image_exists(&path).await => Cached::Hit(path),
+        None if source.as_deref() == Some(MISS_SOURCE) && age < MISS_TTL_SECS => Cached::Miss,
+        _ => Cached::Unknown,
+    })
+}
+
+/// Cached paths look like `/images/<file>`; make sure the file is still there.
+async fn image_exists(path: &str) -> bool {
+    match path.strip_prefix("/images/") {
+        Some(file) if !file.contains('/') && !file.contains("..") => {
+            fs::metadata(PathBuf::from("./images").join(file)).await.is_ok()
         }
+        _ => false,
     }
-
-    Ok(None)
 }
 
 async fn cache_image(
@@ -282,4 +379,31 @@ async fn cache_image(
     .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_prefer_mbids() {
+        assert_eq!(cache_key(Some("mbid:f4b6e451-5dce-4842-a555-f793892299b3"), "Jane Remover"), "f4b6e451-5dce-4842-a555-f793892299b3");
+        assert_eq!(cache_key(Some("  "), "Charli XCX"), "name:charlixcx");
+        assert_eq!(cache_key(None, "Charli xcx"), "name:charlixcx");
+        assert_eq!(file_stem("f4b6e451-5dce-4842-a555-f793892299b3"), "f4b6e451-5dce-4842-a555-f793892299b3");
+        let stem = file_stem("name:../../etc");
+        assert!(stem.starts_with("n-") && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    }
+
+    /// Hits the real Deezer API: `cargo test -- --ignored deezer`.
+    #[tokio::test]
+    #[ignore]
+    async fn deezer_finds_smaller_artists() {
+        let client = Client::new();
+        for name in ["Jane Remover", "underscores", "Bladee", "Ninajirachi", "Katy Perry"] {
+            let url = fetch_deezer_image(&client, name).await.unwrap();
+            assert!(url.is_some(), "no deezer image for {name}");
+        }
+        assert!(fetch_deezer_image(&client, "zzqx not a real artist 9183").await.unwrap().is_none());
+    }
 }

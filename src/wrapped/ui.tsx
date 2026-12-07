@@ -896,7 +896,8 @@ export function Disc({ className }: { className?: string }) {
 
 /* ───────────────────────── images ───────────────────────── */
 
-const COVER_CACHE_KEY = "teal-cover-cache-v1";
+// v2: iTunes fallback added, so misses cached by v1 get another try.
+const COVER_CACHE_KEY = "teal-cover-cache-v2";
 const COVER_HIT_TTL = 30 * 24 * 60 * 60 * 1000;
 const COVER_MISS_TTL = 24 * 60 * 60 * 1000;
 const COVER_CACHE_MAX = 300;
@@ -908,6 +909,7 @@ interface StoredCoverEntry {
 
 const mbCache = new Map<string, Promise<string[]>>();
 const rgCache = new Map<string, Promise<string | null>>();
+const itunesCache = new Map<string, Promise<string[]>>();
 const probeCache = new Map<string, Promise<boolean>>();
 const resolvedCoverSync = new Map<string, string | null>();
 const resolvedCoverPromises = new Map<string, Promise<string | null>>();
@@ -1096,6 +1098,85 @@ export function lookupCoverUrls(title: string, artist: string, releaseName?: str
   return hit;
 }
 
+interface ItunesResult {
+  artistName?: string;
+  trackName?: string;
+  collectionName?: string;
+  artworkUrl100?: string;
+}
+
+/** "EQ, umru & Milkfish" → "EQ": iTunes lists collaborators differently, so match on the lead artist. */
+const leadArtist = (artist: string) => artist.split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b|\bwith\b)\s*/i)[0] || artist;
+/** Drops "(feat. …)", "[Remix]" and " - Single"-style suffixes for looser title matching. */
+const bareTitle = (s: string) => norm(s.replace(/\s*[([].*?[)\]]/g, "").replace(/\s+-\s+(single|ep)$/i, ""));
+
+function itunesSearch(term: string, entity: "song" | "album"): Promise<ItunesResult[]> {
+  const url = `https://itunes.apple.com/search?media=music&entity=${entity}&limit=10&term=${encodeURIComponent(term)}`;
+  return fetch(url)
+    .then((res) => (res.ok ? res.json() : { results: [] }))
+    .then((j: { results?: ItunesResult[] }) => j.results ?? [])
+    .catch(() => []);
+}
+
+/** Album art from the iTunes Search API (CORS-enabled, no key), best match first. */
+function lookupItunesCovers(title: string, artist: string, releaseName?: string): Promise<string[]> {
+  const key = `${artist}::${title}::${releaseName ?? ""}`;
+  let hit = itunesCache.get(key);
+  if (!hit) {
+    hit = (async () => {
+      const lead = norm(leadArtist(artist));
+      if (!lead) return [];
+      const t = norm(title);
+      const tb = bareTitle(title);
+      const rn = releaseName ? norm(releaseName) : "";
+      const rb = releaseName ? bareTitle(releaseName) : "";
+
+      const score = (r: ItunesResult, byAlbum: boolean) => {
+        const a = norm(r.artistName ?? "");
+        if (!r.artworkUrl100 || !a || (a !== lead && norm(leadArtist(r.artistName ?? "")) !== lead)) return -1;
+        const c = norm(r.collectionName ?? "");
+        const cb = bareTitle(r.collectionName ?? "");
+        let s = 0;
+        if (byAlbum) {
+          if (rn && c === rn) s += 100;
+          else if (rb && cb === rb) s += 70;
+          else return -1;
+        } else {
+          const n = norm(r.trackName ?? "");
+          if (n === t) s += 100;
+          else if (bareTitle(r.trackName ?? "") === tb && tb) s += 60;
+          else return -1;
+          if (rn && c === rn) s += 40;
+          else if (rb && cb === rb) s += 25;
+        }
+        return s;
+      };
+
+      const ranked: Array<[number, string]> = [];
+      const collect = (results: ItunesResult[], byAlbum: boolean) => {
+        for (const r of results) {
+          const s = score(r, byAlbum);
+          if (s >= 0) ranked.push([s, r.artworkUrl100!.replace(/\/\d+x\d+bb\./, "/600x600bb.")]);
+        }
+      };
+
+      collect(await itunesSearch(`${leadArtist(artist)} ${title}`, "song"), false);
+      // iTunes search chokes on long remix/feature titles; retry without the bracketed part.
+      const shortTitle = title.replace(/\s*[([].*?[)\]]/g, "").trim();
+      if (ranked.length === 0 && shortTitle && shortTitle !== title.trim()) {
+        collect(await itunesSearch(`${leadArtist(artist)} ${shortTitle}`, "song"), false);
+      }
+      if (ranked.length === 0 && releaseName?.trim()) {
+        collect(await itunesSearch(`${leadArtist(artist)} ${releaseName}`, "album"), true);
+      }
+      ranked.sort((x, y) => y[0] - x[0]);
+      return [...new Set(ranked.map(([, u]) => u))];
+    })();
+    itunesCache.set(key, hit);
+  }
+  return hit;
+}
+
 function coverKey(title: string, artist: string, releaseMbId?: string, releaseName?: string) {
   return `${artist}::${title}::${bareMbid(releaseMbId) ?? ""}::${releaseName ?? ""}`;
 }
@@ -1129,6 +1210,16 @@ export function resolveCover(track: {
         if (rg) {
           saveCoverCache(key, rg);
           return rg;
+        }
+      }
+
+      // iTunes matches on artist + title in one request; MusicBrainz search is
+      // slower (rate limited to 1/s) and fuzzier, so it goes last.
+      for (const u of await lookupItunesCovers(track.title, track.artist, track.releaseName)) {
+        const ok = await tryUrl(u);
+        if (ok) {
+          saveCoverCache(key, ok);
+          return ok;
         }
       }
 
@@ -1212,7 +1303,7 @@ function initials(name: string) {
   );
 }
 
-/** Album art from Cover Art Archive, falling back to release-group, MusicBrainz search, and a printed placeholder. */
+/** Album art from Cover Art Archive, falling back to release-group, iTunes, MusicBrainz search, and a printed placeholder. */
 export function Cover({
   title,
   artist,

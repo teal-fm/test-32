@@ -262,8 +262,31 @@ async fn get_wrapped(
 ) -> Result<Json<WrappedData>, axum::http::StatusCode> {
     let did = &params.did;
 
-    if let Ok(Some(cached)) = db::get_cached_wrapped(&state.db, did, year).await {
+    if let Ok(Some(mut cached)) = db::get_cached_wrapped(&state.db, did, year).await {
         tracing::info!("returning cached data for {} year {}", did, year);
+        // Cached wrapped data never expires, so fill in artist photos that
+        // weren't found when it was built (image sources change over time).
+        let mut filled = false;
+        for artist in cached.top_artists.iter_mut().filter(|a| a.image_url.is_none()) {
+            if let Ok(Some(url)) = fanart::get_artist_image(
+                &state.db,
+                artist.mb_id.as_deref(),
+                &artist.name,
+                &state.spotify_client_id,
+                &state.spotify_client_secret,
+                &state.fanart_api_key,
+            )
+            .await
+            {
+                artist.image_url = Some(url);
+                filled = true;
+            }
+        }
+        if filled {
+            if let Err(e) = db::cache_wrapped(&state.db, did, year, &cached).await {
+                tracing::warn!("failed to update cached wrapped data: {}", e);
+            }
+        }
         return Ok(Json(cached));
     }
 
@@ -318,35 +341,26 @@ async fn get_wrapped(
             .map(|(track, count, duration)| (Some(track.clone()), Some(*count), Some(*duration)))
             .unwrap_or((None, None, None));
 
-        // Fetch artist image if we have an MB ID
-        let image_url = if let Some(ref mbid) = mb_id {
-            tracing::info!("fetching artist image for {} (mbid: {})", name, mbid);
-            match fanart::get_artist_image(
-                &state.db,
-                mbid,
-                &name,
-                &state.spotify_client_id,
-                &state.spotify_client_secret,
-                &state.fanart_api_key,
-            )
-            .await
-            {
-                Ok(url) => {
-                    if let Some(ref u) = url {
-                        tracing::info!("successfully fetched image for {}: {}", name, u);
-                    } else {
-                        tracing::warn!("no image found for {}", name);
-                    }
-                    url
+        let image_url = match fanart::get_artist_image(
+            &state.db,
+            mb_id.as_deref(),
+            &name,
+            &state.spotify_client_id,
+            &state.spotify_client_secret,
+            &state.fanart_api_key,
+        )
+        .await
+        {
+            Ok(url) => {
+                if url.is_none() {
+                    tracing::debug!("no image found for {}", name);
                 }
-                Err(e) => {
-                    tracing::error!("failed to fetch artist image for {}: {}", name, e);
-                    None
-                }
+                url
             }
-        } else {
-            tracing::debug!("no mbid for artist {}, skipping image fetch", name);
-            None
+            Err(e) => {
+                tracing::error!("failed to fetch artist image for {}: {}", name, e);
+                None
+            }
         };
 
         top_artists.push(TopArtist {
@@ -509,26 +523,21 @@ async fn get_global_wrapped(
 
     let mut top_artists: Vec<GlobalTopArtist> = Vec::new();
     for (name, plays, minutes, mb_id) in stats.top_artists {
-        let image_url = if let Some(id) = &mb_id {
-            match fanart::get_artist_image(
-                &state.db,
-                id,
-                &name,
-                &spotify_client_id,
-                &spotify_client_secret,
-                &fanart_api_key,
-            )
-            .await
-            {
-                Ok(Some(url)) => Some(url),
-                Ok(None) => None,
-                Err(e) => {
-                    tracing::warn!("failed to fetch image for {}: {}", name, e);
-                    None
-                }
+        let image_url = match fanart::get_artist_image(
+            &state.db,
+            mb_id.as_deref(),
+            &name,
+            &spotify_client_id,
+            &spotify_client_secret,
+            &fanart_api_key,
+        )
+        .await
+        {
+            Ok(url) => url,
+            Err(e) => {
+                tracing::warn!("failed to fetch image for {}: {}", name, e);
+                None
             }
-        } else {
-            None
         };
 
         top_artists.push(GlobalTopArtist {
@@ -676,21 +685,17 @@ async fn get_og_image(
 
                 // Get top artist with image for OG background
                 if let Some((name, plays, minutes, mb_id)) = stats.top_artists.first() {
-                    let image_url = if let Some(ref mbid) = mb_id {
-                        fanart::get_artist_image(
-                            &state.db,
-                            mbid,
-                            name,
-                            &state.spotify_client_id,
-                            &state.spotify_client_secret,
-                            &state.fanart_api_key,
-                        )
-                        .await
-                        .ok()
-                        .flatten()
-                    } else {
-                        None
-                    };
+                    let image_url = fanart::get_artist_image(
+                        &state.db,
+                        mb_id.as_deref(),
+                        name,
+                        &state.spotify_client_id,
+                        &state.spotify_client_secret,
+                        &state.fanart_api_key,
+                    )
+                    .await
+                    .ok()
+                    .flatten();
 
                     top_artists.push(TopArtist {
                         name: name.clone(),
