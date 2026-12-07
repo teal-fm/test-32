@@ -613,12 +613,14 @@ pub async fn calculate_global_wrapped_stats(
             (SUM(COALESCE(duration_ms, 210000)) / 1000.0 / 60.0)::DOUBLE PRECISION as total_minutes
         FROM user_plays
         WHERE EXTRACT(YEAR FROM played_at) = $1
+          AND user_did <> ALL($2)
         GROUP BY user_did
         ORDER BY total_minutes DESC
         LIMIT 5
         "#,
     )
     .bind(year_i32)
+    .bind(spotlight_excluded())
     .fetch_all(pool)
     .await?
     .into_iter()
@@ -851,7 +853,7 @@ pub async fn calculate_global_wrapped_stats(
 }
 
 /// wrapped_cache key for the finished global response. Bump the suffix when its shape changes.
-const GLOBAL_CACHE_KEY: &str = "global:v2";
+const GLOBAL_CACHE_KEY: &str = "global:v3";
 
 /// The cached global response for a year, with its age in seconds.
 pub async fn get_cached_global_wrapped<T: serde::de::DeserializeOwned>(
@@ -996,4 +998,384 @@ pub async fn calculate_previous_year(pool: &PgPool, user_did: &str, year: u32) -
             .map(|((title, artist), plays, _)| PreviousTrack { title, artist, plays })
             .collect(),
     }))
+}
+
+/* ───────────────────────── global extras ───────────────────────── */
+
+/// Fun facts about the whole network and the people in it, for the global deck.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GlobalExtras {
+    pub total_plays: u64,
+    /// Plays per month, January first (UTC).
+    pub monthly_plays: Vec<u64>,
+    /// Plays per weekday, Monday first (UTC).
+    pub weekday_plays: Vec<u64>,
+    pub busiest_day: Option<BusiestDay>,
+    pub top_albums: Vec<GlobalAlbum>,
+    /// Artists ranked by how many different people played them.
+    pub shared_artists: Vec<SharedArtist>,
+    /// The song the most different people played.
+    pub shared_track: Option<SharedTrack>,
+    /// Artists exactly one person listened to all year.
+    pub solo_artists: u64,
+    /// Songs (title + first artist) played exactly once across the whole network.
+    pub one_play_tracks: u64,
+    pub spotlights: Vec<Spotlight>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusiestDay {
+    pub date: String,
+    pub plays: u64,
+    pub listeners: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalAlbum {
+    pub title: String,
+    pub artist: String,
+    pub plays: u64,
+    pub listeners: u64,
+    pub release_mb_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SharedArtist {
+    pub name: String,
+    pub listeners: u64,
+    pub plays: u64,
+    pub mb_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SharedTrack {
+    pub title: String,
+    pub artist: String,
+    pub listeners: u64,
+    pub plays: u64,
+    pub release_mb_id: Option<String>,
+    pub release_name: Option<String>,
+}
+
+/// One person's standout stat. `kind` says which; the optional fields carry its details.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Spotlight {
+    pub kind: String,
+    pub did: String,
+    pub value: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+}
+
+/// DIDs that asked not to be featured in the global deck's people slides
+/// (comma-separated in GLOBAL_SPOTLIGHT_EXCLUDE).
+pub fn spotlight_excluded() -> Vec<String> {
+    std::env::var("GLOBAL_SPOTLIGHT_EXCLUDE")
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A query built with format! from the constants below; no user input is interpolated.
+fn dyn_query<'q>(sql: String) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+}
+
+/// A session can't run longer than this; anything longer is a scrobbler stuck on.
+const MAX_SESSION_MINUTES: f64 = 24.0 * 60.0;
+
+pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalExtras> {
+    let y = year as i32;
+    let excluded = spotlight_excluded();
+    // Every query filters on this range (UTC), which can use the played_at index.
+    const RANGE: &str = "played_at >= make_timestamptz($1, 1, 1, 0, 0, 0, 'UTC') \
+                         AND played_at < make_timestamptz($1 + 1, 1, 1, 0, 0, 0, 'UTC')";
+    const UTC_DAY: &str = "(played_at AT TIME ZONE 'UTC')::date";
+
+    let mut monthly_plays = vec![0u64; 12];
+    let mut weekday_plays = vec![0u64; 7];
+    for row in dyn_query(format!(
+        "SELECT EXTRACT(MONTH FROM played_at AT TIME ZONE 'UTC')::INT AS m,
+                EXTRACT(ISODOW FROM played_at AT TIME ZONE 'UTC')::INT AS d,
+                COUNT(*) AS plays
+         FROM user_plays WHERE {RANGE} GROUP BY 1, 2"
+    ))
+    .bind(y)
+    .fetch_all(pool)
+    .await?
+    {
+        let m: i32 = row.get("m");
+        let d: i32 = row.get("d");
+        let plays = row.get::<i64, _>("plays") as u64;
+        if let Some(v) = monthly_plays.get_mut((m - 1) as usize) {
+            *v += plays;
+        }
+        if let Some(v) = weekday_plays.get_mut((d - 1) as usize) {
+            *v += plays;
+        }
+    }
+    let total_plays = monthly_plays.iter().sum();
+
+    let busiest_day = dyn_query(format!(
+        "SELECT {UTC_DAY}::TEXT AS day, COUNT(*) AS plays, COUNT(DISTINCT user_did) AS listeners
+         FROM user_plays WHERE {RANGE} GROUP BY 1 ORDER BY plays DESC LIMIT 1"
+    ))
+    .bind(y)
+    .fetch_optional(pool)
+    .await?
+    .map(|r| BusiestDay {
+        date: r.get("day"),
+        plays: r.get::<i64, _>("plays") as u64,
+        listeners: r.get::<i64, _>("listeners") as u64,
+    });
+
+    let top_albums = dyn_query(format!(
+        "SELECT release_name AS title, (artists->0)->>'artistName' AS artist,
+                MAX(release_mb_id) AS release_mb_id,
+                COUNT(*) AS plays, COUNT(DISTINCT user_did) AS listeners
+         FROM user_plays
+         WHERE {RANGE} AND release_name IS NOT NULL AND release_name <> ''
+           AND jsonb_array_length(artists) > 0
+         GROUP BY 1, 2 ORDER BY plays DESC LIMIT 5"
+    ))
+    .bind(y)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| GlobalAlbum {
+        title: r.get("title"),
+        artist: r.get("artist"),
+        plays: r.get::<i64, _>("plays") as u64,
+        listeners: r.get::<i64, _>("listeners") as u64,
+        release_mb_id: r.get("release_mb_id"),
+    })
+    .collect();
+
+    let shared_artists = dyn_query(format!(
+        "SELECT artist->>'artistName' AS name, MAX(artist->>'artistMbId') AS mb_id,
+                COUNT(DISTINCT user_did) AS listeners, COUNT(*) AS plays
+         FROM user_plays, jsonb_array_elements(artists) AS artist
+         WHERE {RANGE}
+         GROUP BY 1 ORDER BY listeners DESC, plays DESC LIMIT 5"
+    ))
+    .bind(y)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| SharedArtist {
+        name: r.get("name"),
+        mb_id: r.get("mb_id"),
+        listeners: r.get::<i64, _>("listeners") as u64,
+        plays: r.get::<i64, _>("plays") as u64,
+    })
+    .collect();
+
+    let shared_track = dyn_query(format!(
+        "SELECT track_name, (artists->0)->>'artistName' AS artist,
+                COUNT(DISTINCT user_did) AS listeners, COUNT(*) AS plays,
+                MAX(release_mb_id) AS release_mb_id, MAX(release_name) AS release_name
+         FROM user_plays
+         WHERE {RANGE} AND jsonb_array_length(artists) > 0
+         GROUP BY 1, 2 ORDER BY listeners DESC, plays DESC LIMIT 1"
+    ))
+    .bind(y)
+    .fetch_optional(pool)
+    .await?
+    .map(|r| SharedTrack {
+        title: r.get("track_name"),
+        artist: r.get("artist"),
+        listeners: r.get::<i64, _>("listeners") as u64,
+        plays: r.get::<i64, _>("plays") as u64,
+        release_mb_id: r.get("release_mb_id"),
+        release_name: r.get("release_name"),
+    });
+
+    let solo_artists = dyn_query(format!(
+        "SELECT COUNT(*) AS n FROM (
+            SELECT 1 FROM user_plays, jsonb_array_elements(artists) AS artist
+            WHERE {RANGE}
+            GROUP BY artist->>'artistName' HAVING COUNT(DISTINCT user_did) = 1
+         ) a"
+    ))
+    .bind(y)
+    .fetch_one(pool)
+    .await?
+    .get::<i64, _>("n") as u64;
+
+    let one_play_tracks = dyn_query(format!(
+        "SELECT COUNT(*) AS n FROM (
+            SELECT 1 FROM user_plays WHERE {RANGE}
+            GROUP BY track_name, (artists->0)->>'artistName' HAVING COUNT(*) = 1
+         ) t"
+    ))
+    .bind(y)
+    .fetch_one(pool)
+    .await?
+    .get::<i64, _>("n") as u64;
+
+    // People. Each query names its winner; $2 is the opt-out list.
+    let people = format!("{RANGE} AND user_did <> ALL($2)");
+    let mut spotlights = Vec::new();
+    let spot = |kind: &str, did: String, value: f64| Spotlight {
+        kind: kind.to_string(),
+        did,
+        value,
+        artist: None,
+        track: None,
+        date: None,
+        end_date: None,
+    };
+
+    // most days with at least one play
+    if let Some(r) = dyn_query(format!(
+        "SELECT user_did, COUNT(DISTINCT {UTC_DAY}) AS days FROM user_plays WHERE {people}
+         GROUP BY user_did ORDER BY days DESC, COUNT(*) DESC LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        spotlights.push(spot("most_days", r.get("user_did"), r.get::<i64, _>("days") as f64));
+    }
+
+    // longest run of consecutive days (gaps and islands over distinct days)
+    if let Some(r) = dyn_query(format!(
+        "WITH days AS (
+            SELECT DISTINCT user_did, {UTC_DAY} AS day FROM user_plays WHERE {people}
+         ), runs AS (
+            SELECT user_did, day,
+                   day - (ROW_NUMBER() OVER (PARTITION BY user_did ORDER BY day))::INT AS grp
+            FROM days
+         )
+         SELECT user_did, COUNT(*) AS len, MIN(day)::TEXT AS start_day, MAX(day)::TEXT AS end_day
+         FROM runs GROUP BY user_did, grp ORDER BY len DESC, MIN(day) LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        let mut s = spot("streak", r.get("user_did"), r.get::<i64, _>("len") as f64);
+        s.date = r.get("start_day");
+        s.end_date = r.get("end_day");
+        spotlights.push(s);
+    }
+
+    // longest unbroken session: plays no more than 6 minutes apart, like the personal deck
+    if let Some(r) = dyn_query(format!(
+        "WITH p AS (
+            SELECT user_did, played_at,
+                   CASE WHEN played_at - LAG(played_at) OVER w <= INTERVAL '6 minutes' THEN 0 ELSE 1 END AS brk
+            FROM user_plays WHERE {people}
+            WINDOW w AS (PARTITION BY user_did ORDER BY played_at)
+         ), s AS (
+            SELECT user_did, played_at,
+                   SUM(brk) OVER (PARTITION BY user_did ORDER BY played_at) AS sid
+            FROM p
+         ), sessions AS (
+            SELECT user_did,
+                   (EXTRACT(EPOCH FROM MAX(played_at) - MIN(played_at)) / 60.0)::DOUBLE PRECISION AS minutes,
+                   (MIN(played_at) AT TIME ZONE 'UTC')::date::TEXT AS day
+            FROM s GROUP BY user_did, sid
+         )
+         SELECT user_did, minutes, day FROM sessions
+         WHERE minutes <= $3 ORDER BY minutes DESC LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .bind(MAX_SESSION_MINUTES)
+    .fetch_optional(pool)
+    .await?
+    {
+        let mut s = spot("marathon", r.get("user_did"), r.get::<f64, _>("minutes").round());
+        s.date = r.get("day");
+        spotlights.push(s);
+    }
+
+    // most different artists
+    if let Some(r) = dyn_query(format!(
+        "SELECT user_did, COUNT(DISTINCT artist->>'artistName') AS n
+         FROM user_plays, jsonb_array_elements(artists) AS artist WHERE {people}
+         GROUP BY user_did ORDER BY n DESC LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        spotlights.push(spot("explorer", r.get("user_did"), r.get::<i64, _>("n") as f64));
+    }
+
+    // most plays of one artist by one person
+    if let Some(r) = dyn_query(format!(
+        "SELECT user_did, artist->>'artistName' AS name, COUNT(*) AS plays
+         FROM user_plays, jsonb_array_elements(artists) AS artist WHERE {people}
+         GROUP BY 1, 2 ORDER BY plays DESC LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        let mut s = spot("superfan", r.get("user_did"), r.get::<i64, _>("plays") as f64);
+        s.artist = r.get("name");
+        spotlights.push(s);
+    }
+
+    // most plays of one song by one person
+    if let Some(r) = dyn_query(format!(
+        "SELECT user_did, track_name, (artists->0)->>'artistName' AS artist, COUNT(*) AS plays
+         FROM user_plays WHERE {people} AND jsonb_array_length(artists) > 0
+         GROUP BY 1, 2, 3 ORDER BY plays DESC LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        let mut s = spot("on_repeat", r.get("user_did"), r.get::<i64, _>("plays") as f64);
+        s.track = r.get("track_name");
+        s.artist = r.get("artist");
+        spotlights.push(s);
+    }
+
+    // the year's first play on the network
+    if let Some(r) = dyn_query(format!(
+        "SELECT user_did, track_name, (artists->0)->>'artistName' AS artist,
+                to_char(played_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at
+         FROM user_plays WHERE {people} ORDER BY played_at LIMIT 1"
+    ))
+    .bind(y)
+    .bind(&excluded)
+    .fetch_optional(pool)
+    .await?
+    {
+        let mut s = spot("first_play", r.get("user_did"), 0.0);
+        s.track = r.get("track_name");
+        s.artist = r.get("artist");
+        s.date = r.get("at");
+        spotlights.push(s);
+    }
+
+    Ok(GlobalExtras {
+        total_plays,
+        monthly_plays,
+        weekday_plays,
+        busiest_day,
+        top_albums,
+        shared_artists,
+        shared_track,
+        solo_artists,
+        one_play_tracks,
+        spotlights,
+    })
 }

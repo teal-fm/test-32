@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useEffect } from "react";
 import { artistImage, plural, tealArtistUrl, tealTrackUrl, useGlobalWrapped, type GlobalWrappedData } from "@/wrapped/data";
 import { ScrollDeck, type DeckSection } from "@/wrapped/formats";
+import { extraSections, ordinal } from "@/wrapped/global";
 import { fit, Kicker, Lede, Note, SlideFrame } from "@/wrapped/slides";
 import { ArtistPhoto, CountUp, Cover, Disc, ErrorScreen, Handwritten, LoadingScreen, Pop, prefetchCovers, Rise, SketchBarChart, SketchCrown, SketchDivider, SketchFlower, SketchGlobe, SketchHeadphones, SketchHeart, SketchRainbow, SketchUnderline, Sticker, StickerBolt, StickerBoombox, StickerCD, StickerCrown, StickerFlame, StickerFlower, StickerHeadphones, StickerHeartBadge, StickerMixtape, StickerNotes, StickerPlanet, StickerRainbowCloud, StickerSmiley, StickerStar, StickerVinyl, TapeStrip, TealLink } from "@/wrapped/ui";
 
@@ -20,7 +21,10 @@ function GlobalWrapped() {
   const { year } = Route.useParams();
   const state = useGlobalWrapped(year);
   useEffect(() => {
-    if (state.status === "ready") prefetchCovers(state.data.top_tracks.slice(0, 10));
+    if (state.status !== "ready") return;
+    const { top_tracks, extras } = state.data;
+    prefetchCovers(top_tracks.slice(0, 10));
+    if (extras) prefetchCovers(extras.top_albums.map((a) => ({ title: a.title, artist: a.artist, release_mb_id: a.release_mb_id ?? undefined, release_name: a.title })));
   }, [state]);
   if (state.status === "loading") return <LoadingScreen label="adding up everyone's plays" />;
   if (state.status === "error")
@@ -31,13 +35,12 @@ function GlobalWrapped() {
         </Link>
       </ErrorScreen>
     );
-  return <ScrollDeck badge={`teal.fm · everyone · ${year}`} sections={globalSections(state.data)} />;
+  return <ScrollDeck badge={`teal.fm · everyone · ${year}`} sections={withExtras(globalSections(state.data), extraSections(state.data))} />;
 }
 
-function ordinal(n: number) {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+/** Slots each extra section in after the section it follows. */
+function withExtras(base: DeckSection[], extras: Record<string, DeckSection[]>) {
+  return base.flatMap((s) => [s, ...(extras[s.id] ?? [])]);
 }
 
 function Percentiles({ title, data, active, format, delay = 0 }: { title: string; data: Array<[number, number]>; active: boolean; format: (v: number) => string; delay?: number }) {

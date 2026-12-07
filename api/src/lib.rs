@@ -9,6 +9,7 @@ use axum::{
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPool;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
@@ -161,6 +162,58 @@ pub struct GlobalWrappedData {
     #[serde(skip_serializing_if = "Option::is_none")]
     user_percentile: Option<GlobalUserPercentile>,
     distribution: GlobalDistribution,
+    #[serde(default)]
+    extras: GlobalExtrasData,
+    /// Handle and avatar for every DID named in `top_users` and `extras.spotlights`.
+    #[serde(default)]
+    profiles: HashMap<String, Profile>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct GlobalExtrasData {
+    total_plays: u64,
+    monthly_plays: Vec<u64>,
+    weekday_plays: Vec<u64>,
+    busiest_day: Option<wrapped::BusiestDay>,
+    top_albums: Vec<wrapped::GlobalAlbum>,
+    shared_artists: Vec<SharedArtistData>,
+    shared_track: Option<wrapped::SharedTrack>,
+    solo_artists: u64,
+    one_play_tracks: u64,
+    spotlights: Vec<wrapped::Spotlight>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SharedArtistData {
+    name: String,
+    listeners: u64,
+    plays: u64,
+    mb_id: Option<String>,
+    image_url: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct Profile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    handle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    avatar: Option<String>,
+}
+
+/// A DID's handle and profile picture, each None when it can't be resolved.
+async fn resolve_profile(did: &str) -> Profile {
+    let handle = match atproto::resolve_did_document(did).await {
+        Ok(doc) => doc.handle,
+        Err(e) => {
+            tracing::debug!("failed to resolve did doc for {}: {}", did, e);
+            return Profile::default();
+        }
+    };
+    let avatar = atproto::fetch_profile_picture(did).await.unwrap_or_else(|e| {
+        tracing::debug!("failed to fetch pfp for {}: {}", did, e);
+        None
+    });
+    Profile { handle, avatar }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -433,28 +486,11 @@ async fn get_wrapped(
         Ok(users) => {
             let mut buddies = Vec::new();
             for u in users {
-                // Resolve handle and profile picture for each similar user
-                let (handle, profile_picture) = match atproto::resolve_did_document(&u.did).await {
-                    Ok(doc) => {
-                        let pfp = match atproto::fetch_profile_picture(&u.did).await {
-                            Ok(url) => url,
-                            Err(e) => {
-                                tracing::debug!("failed to fetch pfp for {}: {}", u.did, e);
-                                None
-                            }
-                        };
-                        (doc.handle, pfp)
-                    }
-                    Err(e) => {
-                        tracing::debug!("failed to resolve did doc for {}: {}", u.did, e);
-                        (None, None)
-                    }
-                };
-
+                let profile = resolve_profile(&u.did).await;
                 buddies.push(MusicBuddy {
                     did: u.did,
-                    handle,
-                    profile_picture,
+                    handle: profile.handle,
+                    profile_picture: profile.avatar,
                     similarity_score: u.similarity_score,
                     shared_artist_count: u.shared_artists.len() as u32,
                     shared_artists: u.shared_artists,
@@ -587,7 +623,7 @@ async fn build_global_wrapped(
             axum::http::StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
-    let top_users = stats
+    let top_users: Vec<TopUser> = stats
         .top_users
         .into_iter()
         .map(|(did, plays, minutes)| TopUser {
@@ -597,9 +633,68 @@ async fn build_global_wrapped(
         })
         .collect();
 
+    // The extras are a bonus: if they fail, the rest of the deck still works.
+    let extras = wrapped::calculate_global_extras(&state.db, year)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("failed to calculate global extras: {}", e);
+            wrapped::GlobalExtras::default()
+        });
+
+    let mut dids: Vec<&str> = top_users
+        .iter()
+        .map(|u| u.did.as_str())
+        .chain(extras.spotlights.iter().map(|s| s.did.as_str()))
+        .collect();
+    dids.sort_unstable();
+    dids.dedup();
+    let profiles: HashMap<String, Profile> = futures::future::join_all(
+        dids.into_iter()
+            .map(|did| async move { (did.to_string(), resolve_profile(did).await) }),
+    )
+    .await
+    .into_iter()
+    .collect();
+
     let spotify_client_id = std::env::var("SPOTIFY_CLIENT_ID").unwrap_or_default();
     let spotify_client_secret = std::env::var("SPOTIFY_CLIENT_SECRET").unwrap_or_default();
     let fanart_api_key = std::env::var("FANART_API_KEY").unwrap_or_default();
+
+    let mut shared_artists = Vec::new();
+    for a in extras.shared_artists {
+        let image_url = fanart::get_artist_image(
+            &state.db,
+            a.mb_id.as_deref(),
+            &a.name,
+            &spotify_client_id,
+            &spotify_client_secret,
+            &fanart_api_key,
+        )
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("failed to fetch image for {}: {}", a.name, e);
+            None
+        });
+        shared_artists.push(SharedArtistData {
+            name: a.name,
+            listeners: a.listeners,
+            plays: a.plays,
+            mb_id: a.mb_id,
+            image_url,
+        });
+    }
+    let extras = GlobalExtrasData {
+        total_plays: extras.total_plays,
+        monthly_plays: extras.monthly_plays,
+        weekday_plays: extras.weekday_plays,
+        busiest_day: extras.busiest_day,
+        top_albums: extras.top_albums,
+        shared_artists,
+        shared_track: extras.shared_track,
+        solo_artists: extras.solo_artists,
+        one_play_tracks: extras.one_play_tracks,
+        spotlights: extras.spotlights,
+    };
 
     let mut top_artists: Vec<GlobalTopArtist> = Vec::new();
     for (name, plays, minutes, mb_id) in stats.top_artists {
@@ -703,6 +798,8 @@ async fn build_global_wrapped(
         top_tracks,
         user_percentile,
         distribution,
+        extras,
+        profiles,
     };
 
     Ok(data)

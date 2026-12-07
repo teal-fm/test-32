@@ -85,6 +85,56 @@ export interface GlobalWrappedData {
     artists_percentiles: Array<[number, number]>;
     tracks_percentiles: Array<[number, number]>;
   };
+  /** Missing from responses cached before the extras existed. */
+  extras?: GlobalExtras;
+  /** Handle and avatar for each DID in `top_users` and `extras.spotlights`. */
+  profiles?: Record<string, Profile>;
+}
+
+export interface Profile {
+  handle?: string;
+  avatar?: string;
+}
+
+export type SpotlightKind = "most_days" | "streak" | "marathon" | "explorer" | "superfan" | "on_repeat" | "first_play";
+
+export interface Spotlight {
+  kind: SpotlightKind;
+  did: string;
+  value: number;
+  artist?: string;
+  track?: string;
+  /** A day (YYYY-MM-DD) or, for first_play, a UTC timestamp. */
+  date?: string;
+  end_date?: string;
+}
+
+export interface GlobalExtras {
+  total_plays: number;
+  /** January first, UTC. */
+  monthly_plays: number[];
+  /** Monday first, UTC. */
+  weekday_plays: number[];
+  busiest_day?: { date: string; plays: number; listeners: number } | null;
+  top_albums: Array<{ title: string; artist: string; plays: number; listeners: number; release_mb_id?: string | null }>;
+  /** Ranked by how many different people played them. */
+  shared_artists: Array<{ name: string; listeners: number; plays: number; mb_id?: string | null; image_url?: string | null }>;
+  shared_track?: { title: string; artist: string; listeners: number; plays: number; release_mb_id?: string | null; release_name?: string | null } | null;
+  /** Artists exactly one person listened to. */
+  solo_artists: number;
+  /** Songs played exactly once across everyone. */
+  one_play_tracks: number;
+  spotlights: Spotlight[];
+}
+
+/** A person's teal.fm profile, by handle when we have one. */
+export function profileUrl(did: string, p?: Profile) {
+  return `https://teal.fm/profile/${encodeURIComponent(p?.handle || did)}`;
+}
+
+export function profileName(did: string, p?: Profile) {
+  if (p?.handle) return `@${p.handle}`;
+  return did.length > 22 ? `${did.slice(0, 20)}…` : did;
 }
 
 /** `fm.teal.feed.play` writes MusicBrainz IDs as `mbid:<uuid>`; URLs want the bare UUID. */
