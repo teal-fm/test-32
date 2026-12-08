@@ -336,38 +336,38 @@ pub async fn find_similar_users(
     let rows = sqlx::query(
         r#"
         WITH user_artists AS (
-            SELECT DISTINCT artist->>'artistName' as artist
+            SELECT
+                lower(btrim(artist->>'artistName')) as key,
+                mode() WITHIN GROUP (ORDER BY artist->>'artistName') as artist
             FROM user_plays, jsonb_array_elements(artists) as artist
             WHERE user_did = $1
               AND EXTRACT(YEAR FROM played_at) = $2
+            GROUP BY 1
         ),
         other_users AS (
             SELECT
                 user_did,
-                array_agg(DISTINCT artist->>'artistName') as artists
+                array_agg(DISTINCT lower(btrim(artist->>'artistName'))) as artists
             FROM user_plays, jsonb_array_elements(artists) as artist
             WHERE user_did != $1
               AND EXTRACT(YEAR FROM played_at) = $2
             GROUP BY user_did
+        ),
+        shared AS (
+            SELECT
+                ou.user_did,
+                ARRAY(
+                    SELECT ua.artist FROM user_artists ua
+                    WHERE ua.key = ANY(ou.artists)
+                ) as shared_artists
+            FROM other_users ou
         )
         SELECT
-            ou.user_did,
-            cardinality(ARRAY(
-                SELECT unnest(ou.artists)
-                INTERSECT
-                SELECT artist FROM user_artists
-            )) as shared_count,
-            ARRAY(
-                SELECT unnest(ou.artists)
-                INTERSECT
-                SELECT artist FROM user_artists
-            ) as shared_artists
-        FROM other_users ou
-        WHERE cardinality(ARRAY(
-            SELECT unnest(ou.artists)
-            INTERSECT
-            SELECT artist FROM user_artists
-        )) > 0
+            user_did,
+            cardinality(shared_artists) as shared_count,
+            shared_artists
+        FROM shared
+        WHERE cardinality(shared_artists) > 0
         ORDER BY shared_count DESC
         LIMIT $3
         "#,

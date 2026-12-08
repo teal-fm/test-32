@@ -259,7 +259,7 @@ pub async fn calculate_wrapped_stats(
     // Count unique first artists for new_artists
     let unique_first_artists: i64 = sqlx::query(
         r#"
-        SELECT COUNT(DISTINCT (artists->0)->>'artistName') as count
+        SELECT COUNT(DISTINCT lower(btrim((artists->0)->>'artistName'))) as count
         FROM user_plays
         WHERE user_did = $1 AND EXTRACT(YEAR FROM played_at) = $2 AND jsonb_array_length(artists) > 0
         "#,
@@ -351,7 +351,7 @@ pub async fn calculate_wrapped_stats(
             FROM user_plays
             WHERE user_did = $1
               AND EXTRACT(YEAR FROM played_at) = $2
-              AND (artists->0)->>'artistName' = $3
+              AND lower(btrim((artists->0)->>'artistName')) = lower(btrim($3))
             GROUP BY track_name
             ORDER BY play_count DESC
             LIMIT 1
@@ -450,7 +450,7 @@ pub async fn calculate_global_wrapped_stats(
                 COUNT(*) as total_plays,
                 COUNT(DISTINCT track_name) as unique_tracks,
                 SUM(COALESCE(duration_ms, 210000)) as total_duration_ms,
-                (SELECT COUNT(DISTINCT artist->>'artistName')
+                (SELECT COUNT(DISTINCT lower(btrim(artist->>'artistName')))
                  FROM user_plays, jsonb_array_elements(artists) as artist
                  WHERE user_did = $2 AND EXTRACT(YEAR FROM played_at) = $1) as unique_artists
             FROM user_plays
@@ -520,7 +520,7 @@ pub async fn calculate_global_wrapped_stats(
                 FROM (
                     SELECT
                         user_did,
-                        COUNT(DISTINCT artist->>'artistName') as unique_artists
+                        COUNT(DISTINCT lower(btrim(artist->>'artistName'))) as unique_artists
                     FROM user_plays, jsonb_array_elements(artists) as artist
                     WHERE EXTRACT(YEAR FROM played_at) = $2
                     GROUP BY user_did
@@ -583,7 +583,7 @@ pub async fn calculate_global_wrapped_stats(
 
     let unique_artists: i64 = sqlx::query(
         r#"
-        SELECT COUNT(DISTINCT artist->>'artistName') as count
+        SELECT COUNT(DISTINCT lower(btrim(artist->>'artistName'))) as count
         FROM user_plays, jsonb_array_elements(artists) as artist
         WHERE EXTRACT(YEAR FROM played_at) = $1
         "#,
@@ -635,13 +635,13 @@ pub async fn calculate_global_wrapped_stats(
     let top_artists: Vec<(String, u32, f64, Option<String>)> = sqlx::query(
         r#"
         SELECT
-            artist->>'artistName' as name,
+            mode() WITHIN GROUP (ORDER BY artist->>'artistName') as name,
             MAX(artist->>'artistMbId') as mb_id,
             COUNT(*) as play_count,
             SUM(COALESCE(duration_ms, 210000)) as total_duration_ms
         FROM user_plays, jsonb_array_elements(artists) as artist
         WHERE EXTRACT(YEAR FROM played_at) = $1
-        GROUP BY artist->>'artistName'
+        GROUP BY lower(btrim(artist->>'artistName'))
         ORDER BY play_count DESC
         LIMIT 10
         "#,
@@ -664,7 +664,7 @@ pub async fn calculate_global_wrapped_stats(
         r#"
         SELECT
             track_name,
-            (artists->0)->>'artistName' as first_artist,
+            mode() WITHIN GROUP (ORDER BY (artists->0)->>'artistName') as first_artist,
             COUNT(*) as play_count,
             recording_mb_id,
             release_mb_id,
@@ -672,7 +672,7 @@ pub async fn calculate_global_wrapped_stats(
         FROM user_plays
         WHERE EXTRACT(YEAR FROM played_at) = $1
           AND jsonb_array_length(artists) > 0
-        GROUP BY track_name, (artists->0)->>'artistName', recording_mb_id, release_mb_id, release_name
+        GROUP BY track_name, lower(btrim((artists->0)->>'artistName')), recording_mb_id, release_mb_id, release_name
         ORDER BY play_count DESC
         LIMIT 10
         "#,
@@ -773,7 +773,7 @@ pub async fn calculate_global_wrapped_stats(
         WITH user_artists AS (
             SELECT
                 user_did,
-                COUNT(DISTINCT artist->>'artistName') as unique_artists
+                COUNT(DISTINCT lower(btrim(artist->>'artistName'))) as unique_artists
             FROM user_plays, jsonb_array_elements(artists) as artist
             WHERE EXTRACT(YEAR FROM played_at) = $1
             GROUP BY user_did
@@ -1138,13 +1138,13 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
     });
 
     let top_albums = dyn_query(format!(
-        "SELECT release_name AS title, (artists->0)->>'artistName' AS artist,
+        "SELECT release_name AS title, mode() WITHIN GROUP (ORDER BY (artists->0)->>'artistName') AS artist,
                 MAX(release_mb_id) AS release_mb_id,
                 COUNT(*) AS plays, COUNT(DISTINCT user_did) AS listeners
          FROM user_plays
          WHERE {RANGE} AND release_name IS NOT NULL AND release_name <> ''
            AND jsonb_array_length(artists) > 0
-         GROUP BY 1, 2 ORDER BY plays DESC LIMIT 5"
+         GROUP BY release_name, lower(btrim((artists->0)->>'artistName')) ORDER BY plays DESC LIMIT 5"
     ))
     .bind(y)
     .fetch_all(pool)
@@ -1160,11 +1160,11 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
     .collect();
 
     let shared_artists = dyn_query(format!(
-        "SELECT artist->>'artistName' AS name, MAX(artist->>'artistMbId') AS mb_id,
+        "SELECT mode() WITHIN GROUP (ORDER BY artist->>'artistName') AS name, MAX(artist->>'artistMbId') AS mb_id,
                 COUNT(DISTINCT user_did) AS listeners, COUNT(*) AS plays
          FROM user_plays, jsonb_array_elements(artists) AS artist
          WHERE {RANGE}
-         GROUP BY 1 ORDER BY listeners DESC, plays DESC LIMIT 5"
+         GROUP BY lower(btrim(artist->>'artistName')) ORDER BY listeners DESC, plays DESC LIMIT 5"
     ))
     .bind(y)
     .fetch_all(pool)
@@ -1179,12 +1179,12 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
     .collect();
 
     let shared_track = dyn_query(format!(
-        "SELECT track_name, (artists->0)->>'artistName' AS artist,
+        "SELECT track_name, mode() WITHIN GROUP (ORDER BY (artists->0)->>'artistName') AS artist,
                 COUNT(DISTINCT user_did) AS listeners, COUNT(*) AS plays,
                 MAX(release_mb_id) AS release_mb_id, MAX(release_name) AS release_name
          FROM user_plays
          WHERE {RANGE} AND jsonb_array_length(artists) > 0
-         GROUP BY 1, 2 ORDER BY listeners DESC, plays DESC LIMIT 1"
+         GROUP BY track_name, lower(btrim((artists->0)->>'artistName')) ORDER BY listeners DESC, plays DESC LIMIT 1"
     ))
     .bind(y)
     .fetch_optional(pool)
@@ -1202,7 +1202,7 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
         "SELECT COUNT(*) AS n FROM (
             SELECT 1 FROM user_plays, jsonb_array_elements(artists) AS artist
             WHERE {RANGE}
-            GROUP BY artist->>'artistName' HAVING COUNT(DISTINCT user_did) = 1
+            GROUP BY lower(btrim(artist->>'artistName')) HAVING COUNT(DISTINCT user_did) = 1
          ) a"
     ))
     .bind(y)
@@ -1213,7 +1213,7 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
     let one_play_tracks = dyn_query(format!(
         "SELECT COUNT(*) AS n FROM (
             SELECT 1 FROM user_plays WHERE {RANGE}
-            GROUP BY track_name, (artists->0)->>'artistName' HAVING COUNT(*) = 1
+            GROUP BY track_name, lower(btrim((artists->0)->>'artistName')) HAVING COUNT(*) = 1
          ) t"
     ))
     .bind(y)
@@ -1303,7 +1303,7 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
 
     // most different artists
     if let Some(r) = dyn_query(format!(
-        "SELECT user_did, COUNT(DISTINCT artist->>'artistName') AS n
+        "SELECT user_did, COUNT(DISTINCT lower(btrim(artist->>'artistName'))) AS n
          FROM user_plays, jsonb_array_elements(artists) AS artist WHERE {people}
          GROUP BY user_did ORDER BY n DESC LIMIT 1"
     ))
@@ -1317,9 +1317,9 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
 
     // most plays of one artist by one person
     if let Some(r) = dyn_query(format!(
-        "SELECT user_did, artist->>'artistName' AS name, COUNT(*) AS plays
+        "SELECT user_did, mode() WITHIN GROUP (ORDER BY artist->>'artistName') AS name, COUNT(*) AS plays
          FROM user_plays, jsonb_array_elements(artists) AS artist WHERE {people}
-         GROUP BY 1, 2 ORDER BY plays DESC LIMIT 1"
+         GROUP BY user_did, lower(btrim(artist->>'artistName')) ORDER BY plays DESC LIMIT 1"
     ))
     .bind(y)
     .bind(&excluded)
@@ -1333,9 +1333,9 @@ pub async fn calculate_global_extras(pool: &PgPool, year: u32) -> Result<GlobalE
 
     // most plays of one song by one person
     if let Some(r) = dyn_query(format!(
-        "SELECT user_did, track_name, (artists->0)->>'artistName' AS artist, COUNT(*) AS plays
+        "SELECT user_did, track_name, mode() WITHIN GROUP (ORDER BY (artists->0)->>'artistName') AS artist, COUNT(*) AS plays
          FROM user_plays WHERE {people} AND jsonb_array_length(artists) > 0
-         GROUP BY 1, 2, 3 ORDER BY plays DESC LIMIT 1"
+         GROUP BY user_did, track_name, lower(btrim((artists->0)->>'artistName')) ORDER BY plays DESC LIMIT 1"
     ))
     .bind(y)
     .bind(&excluded)
