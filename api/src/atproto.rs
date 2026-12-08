@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::Cursor;
 
-use crate::repo_fetch::{download_repo, RepoSource};
+use crate::repo_fetch::{self, AccountUnavailable, RepoSource};
 
 /// Current play collection.
 const PLAY_COLLECTION: &str = "fm.teal.feed.play";
@@ -238,11 +238,16 @@ fn scrobble_from_block(did: &str, path: &str, block: &[u8]) -> Option<ScrobbleRe
             return None;
         }
     };
+    // the CID isn't kept when walking the repo
+    Some(scrobble_from_play(format!("at://{}/{}", did, path), String::new(), play))
+}
+
+fn scrobble_from_play(uri: String, cid: String, play: PlayRecord) -> ScrobbleRecord {
     let (artists, artist_mb_ids) = extract_artists_from_play(&play);
 
-    Some(ScrobbleRecord {
-        uri: format!("at://{}/{}", did, path),
-        cid: String::new(), // CID not available from this API
+    ScrobbleRecord {
+        uri,
+        cid,
         track_name: play.track_name,
         artists,
         played_time: play.played_time,
@@ -252,7 +257,7 @@ fn scrobble_from_block(did: &str, path: &str, block: &[u8]) -> Option<ScrobbleRe
         release_mb_id: play.release_mb_id.as_deref().and_then(normalize_mbid),
         release_name: play.release_name,
         artist_mb_ids,
-    })
+    }
 }
 
 /// A repo can hold the same listen in both collections (copied across during the
@@ -382,26 +387,91 @@ pub async fn fetch_scrobbles(did: &str, _year: u32) -> Result<Vec<ScrobbleRecord
     Ok(fetch_scrobbles_with_source(did).await?.0)
 }
 
-/// Like [`fetch_scrobbles`], also saying whether the repo came from the
-/// user's PDS or the Hubble mirror.
+/// Like [`fetch_scrobbles`], also saying where the plays came from.
+///
+/// The whole repo from the PDS is tried first. If the PDS can't send it (too
+/// big to send before a proxy times out, or an unreadable CAR), the plays are
+/// paged from the PDS with `listRecords`, and failing that, the repo comes
+/// from Hubble, whose copy can be stale.
 pub async fn fetch_scrobbles_with_source(did: &str) -> Result<(Vec<ScrobbleRecord>, RepoSource)> {
-    let (car_bytes, source) = download_repo(did).await?;
-    tracing::debug!("{}: downloaded {} bytes from {}", did, car_bytes.len(), source);
-    match parse_repo(did, car_bytes).await {
-        Ok(plays) => Ok((plays, source)),
-        // a PDS occasionally serves a CAR with blocks missing; the mirror's copy may be whole
-        Err(pds_error) if source == RepoSource::Pds => {
-            let car = crate::repo_fetch::download_from_hubble(did)
-                .await
-                .map_err(|e| anyhow::anyhow!("unreadable repo from PDS ({pds_error:#}); Hubble: {e:#}"))?;
-            let plays = parse_repo(did, car)
-                .await
-                .map_err(|e| anyhow::anyhow!("unreadable repo from PDS ({pds_error:#}) and Hubble ({e:#})"))?;
-            tracing::info!("{}: PDS repo was unreadable ({:#}); used Hubble's copy", did, pds_error);
-            Ok((plays, RepoSource::Hubble))
+    let pds_error = match repo_fetch::pds_endpoint(did).await {
+        Err(e) => e.context("resolving PDS"),
+        Ok(pds) => {
+            let repo_error = match repo_fetch::download_from_pds(&pds, did).await {
+                Ok(car) => match parse_repo(did, car).await {
+                    Ok(plays) => return Ok((plays, RepoSource::Pds)),
+                    Err(e) => e.context("unreadable repo"),
+                },
+                Err(e) if e.is::<AccountUnavailable>() => return Err(e),
+                Err(e) => e,
+            };
+            match list_plays(&pds, did).await {
+                Ok(plays) => {
+                    tracing::info!("{did}: PDS couldn't send the repo ({repo_error:#}); paged plays with listRecords");
+                    return Ok((plays, RepoSource::PdsRecords));
+                }
+                Err(e) => anyhow::anyhow!("PDS {pds}: {repo_error:#}; listRecords: {e:#}"),
+            }
         }
-        Err(e) => Err(e),
+    };
+
+    tracing::debug!("{did}: {pds_error:#}; trying Hubble");
+    let car = repo_fetch::download_from_hubble(did)
+        .await
+        .map_err(|e| anyhow::anyhow!("{pds_error:#}; Hubble: {e:#}"))?;
+    let plays = parse_repo(did, car)
+        .await
+        .map_err(|e| anyhow::anyhow!("{pds_error:#}; Hubble repo unreadable: {e:#}"))?;
+    tracing::info!("{did}: read from Hubble ({pds_error:#})");
+    Ok((plays, RepoSource::Hubble))
+}
+
+#[derive(Debug, Deserialize)]
+struct ListRecordsResponse {
+    records: Vec<ListedRecord>,
+    cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListedRecord {
+    uri: String,
+    #[serde(default)]
+    cid: String,
+    value: serde_json::Value,
+}
+
+/// Pages every play record out of `did`'s PDS with `com.atproto.repo.listRecords`,
+/// for PDSes that can't send the whole repo.
+async fn list_plays(pds: &str, did: &str) -> Result<Vec<ScrobbleRecord>> {
+    let mut scrobbles = Vec::new();
+    for collection in PLAY_COLLECTIONS {
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut url = format!("{pds}/xrpc/com.atproto.repo.listRecords?repo={did}&collection={collection}&limit=100");
+            if let Some(c) = &cursor {
+                url.push_str("&cursor=");
+                url.push_str(c);
+            }
+            let body = repo_fetch::get_json(&url)
+                .await
+                .with_context(|| format!("listing {collection}"))?;
+            let page: ListRecordsResponse = serde_json::from_slice(&body)
+                .with_context(|| format!("parsing {collection} listRecords page"))?;
+            for record in page.records {
+                match serde_json::from_value::<PlayRecord>(record.value) {
+                    Ok(play) => scrobbles.push(scrobble_from_play(record.uri, record.cid, play)),
+                    Err(e) => tracing::debug!("skipping undecodable play record {}: {}", record.uri, e),
+                }
+            }
+            match page.cursor {
+                Some(c) if !c.is_empty() && cursor.as_deref() != Some(c.as_str()) => cursor = Some(c),
+                _ => break,
+            }
+        }
     }
+    let scrobbles = dedupe_scrobbles(scrobbles);
+    tracing::debug!("{}: listed {} play records", did, scrobbles.len());
+    Ok(scrobbles)
 }
 
 async fn parse_repo(did: &str, car_bytes: bytes::Bytes) -> Result<Vec<ScrobbleRecord>> {

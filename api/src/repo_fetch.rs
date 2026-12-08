@@ -2,9 +2,11 @@
 //!
 //! A repo is fetched from its own PDS first (`com.atproto.sync.getRepo`).
 //! Rate limits (429) and transient failures (5xx, timeouts, connection
-//! errors) are retried with backoff; if the PDS still can't serve it, or the
-//! DID can't be resolved at all, the repo comes from Hubble
-//! (<https://hubble.microcosm.blue>), a public mirror of atproto repos.
+//! errors) are retried with backoff. If the PDS still can't serve the whole
+//! repo, `atproto` reads just the play records from it with `listRecords`,
+//! and failing that (or when the DID can't be resolved at all) the repo comes
+//! from Hubble (<https://hubble.microcosm.blue>), a public mirror of atproto
+//! repos.
 //!
 //! Accounts the PDS reports as deactivated, taken down or suspended are not
 //! fetched from the mirror: their owner (or a moderator) chose to hide them.
@@ -35,6 +37,8 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RepoSource {
     Pds,
+    /// The PDS couldn't send the whole repo; plays were paged with `listRecords`.
+    PdsRecords,
     Hubble,
 }
 
@@ -42,6 +46,7 @@ impl std::fmt::Display for RepoSource {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str(match self {
             RepoSource::Pds => "pds",
+            RepoSource::PdsRecords => "pds listRecords",
             RepoSource::Hubble => "hubble",
         })
     }
@@ -95,35 +100,24 @@ fn host_slot(url: &str) -> Arc<Semaphore> {
         .clone()
 }
 
-/// Downloads `did`'s repo CAR from its PDS, falling back to Hubble.
-/// `IMPORT_SOURCE=hubble` skips PDSes and reads everything from Hubble.
-pub async fn download_repo(did: &str) -> Result<(Bytes, RepoSource)> {
-    let hubble_only = std::env::var("IMPORT_SOURCE").is_ok_and(|v| v.eq_ignore_ascii_case("hubble"));
-    let pds_error = match crate::atproto::resolve_did_document(did).await {
-        _ if hubble_only => anyhow!("IMPORT_SOURCE=hubble"),
-        Ok(doc) => {
-            let url = format!(
-                "{}/xrpc/com.atproto.sync.getRepo?did={}",
-                doc.pds.trim_end_matches('/'),
-                did
-            );
-            match get_car(&url).await {
-                Ok(bytes) => return Ok((bytes, RepoSource::Pds)),
-                Err(e) if e.is::<AccountUnavailable>() => return Err(e),
-                Err(e) => e.context(format!("PDS {}", doc.pds)),
-            }
-        }
-        Err(e) => e.context("resolving DID"),
-    };
-
-    tracing::debug!("{did}: {pds_error:#}; trying Hubble");
-    match download_from_hubble(did).await {
-        Ok(bytes) => {
-            tracing::info!("{did}: fetched from Hubble ({pds_error:#})");
-            Ok((bytes, RepoSource::Hubble))
-        }
-        Err(hubble_error) => Err(anyhow!("{pds_error:#}; Hubble: {hubble_error:#}")),
+/// `did`'s PDS, or why it can't be used. `IMPORT_SOURCE=hubble` skips PDSes
+/// and reads everything from Hubble.
+pub async fn pds_endpoint(did: &str) -> Result<String> {
+    if std::env::var("IMPORT_SOURCE").is_ok_and(|v| v.eq_ignore_ascii_case("hubble")) {
+        bail!("IMPORT_SOURCE=hubble");
     }
+    let doc = crate::atproto::resolve_did_document(did).await?;
+    Ok(doc.pds.trim_end_matches('/').to_string())
+}
+
+/// Downloads `did`'s repo CAR from its PDS.
+pub async fn download_from_pds(pds: &str, did: &str) -> Result<Bytes> {
+    get_car(&format!("{pds}/xrpc/com.atproto.sync.getRepo?did={did}")).await
+}
+
+/// GETs an XRPC JSON response, with the same retries as a repo download.
+pub async fn get_json(url: &str) -> Result<Bytes> {
+    get(url, "application/json").await
 }
 
 /// Downloads `did`'s repo CAR from Hubble only.
@@ -131,8 +125,12 @@ pub async fn download_from_hubble(did: &str) -> Result<Bytes> {
     get_car(&format!("{HUBBLE}/xrpc/com.atproto.sync.getRepo?did={did}")).await
 }
 
-/// GETs a CAR, retrying rate limits and transient failures.
 async fn get_car(url: &str) -> Result<Bytes> {
+    get(url, "application/vnd.ipld.car").await
+}
+
+/// GETs `url`, retrying rate limits and transient failures.
+async fn get(url: &str, accept: &str) -> Result<Bytes> {
     let slot = host_slot(url);
     let mut last_error = anyhow!("no attempts made");
 
@@ -141,7 +139,7 @@ async fn get_car(url: &str) -> Result<Bytes> {
             let _permit = slot.acquire().await?;
             match client()
                 .get(url)
-                .header(header::ACCEPT, "application/vnd.ipld.car")
+                .header(header::ACCEPT, accept)
                 .send()
                 .await
             {
@@ -177,6 +175,10 @@ async fn get_car(url: &str) -> Result<Bytes> {
                             Some(d) => d,
                             None => backoff(attempt),
                         }
+                    } else if status.as_u16() == 524 {
+                        // Cloudflare gave up waiting on the origin (~100s): a
+                        // repo too big to send in time won't fit on a retry
+                        return Err(last_error.context("timed out behind Cloudflare"));
                     } else if status.is_server_error() {
                         backoff(attempt)
                     } else {
