@@ -3,11 +3,11 @@
 // The site is a client-rendered SPA, so link-preview crawlers (Bluesky,
 // Discord, iMessage…) only ever see index.html's generic <head>. This adds
 // per-person Open Graph tags to that HTML on the way out; the og:image is
-// the API's rendered top-5s card. Browsers get the same page, plus tags.
+// the API's rendered top-5s card, edge-cached by functions/og. Browsers
+// get the same page, plus tags.
 
 const YEAR = 2026;
 const SITE = "https://yearinmusic.teal.fm";
-const API = "https://yearinmusic-api.teal.fm";
 
 // atproto handles and DIDs only; anything else is served untouched.
 const VALID = /^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$/;
@@ -32,7 +32,8 @@ export async function onRequestGet(context) {
   const title = `${who} ${YEAR} year in music · teal.fm`;
   const description = `top artists, top songs, and the rest of ${who} ${YEAR} in music, tracked on teal.fm.`;
   const url = `${SITE}/wrapped/${encodeURIComponent(handle)}`;
-  const image = `${API}/api/wrapped/${YEAR}/og?handle=${encodeURIComponent(handle)}`;
+  // Served via functions/og so the card is cached at the Cloudflare edge.
+  const image = `${SITE}/og/${YEAR}/${encodeURIComponent(handle)}.png`;
 
   const tags = [
     ["property", "og:type", "website"],

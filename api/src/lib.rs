@@ -809,6 +809,11 @@ async fn health_check() -> &'static str {
     "ok"
 }
 
+/// A card on disk never changes until the version below is bumped, so CDNs
+/// (the Pages /og function) may keep it for a year; browsers recheck daily.
+const OG_CACHE_FINAL: &str = "public, max-age=86400, s-maxage=31536000";
+const OG_CACHE_EMPTY: &str = "public, max-age=300, s-maxage=300";
+
 #[axum::debug_handler]
 async fn get_og_image(
     State(state): State<AppState>,
@@ -820,7 +825,8 @@ async fn get_og_image(
         return Err(axum::http::StatusCode::BAD_REQUEST);
     }
 
-    // Cached on disk; bump the version when the design changes so old cards regenerate.
+    // Cached on disk; bump the version when the design changes so old cards regenerate
+    // (and VERSION in functions/og/[year]/[file].js, so edges drop the old ones).
     // The identifier is validated above, so the file name can't leave ./images/og.
     let cache_dir = std::path::Path::new("./images/og");
     let safe_handle = handle.replace(['.', ':'], "_");
@@ -833,7 +839,7 @@ async fn get_og_image(
             .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)?;
         return Ok(Response::builder()
             .header(header::CONTENT_TYPE, "image/png")
-            .header(header::CACHE_CONTROL, "public, max-age=86400")
+            .header(header::CACHE_CONTROL, OG_CACHE_FINAL)
             .body(Body::from_stream(ReaderStream::new(file)))
             .unwrap());
     }
@@ -877,9 +883,11 @@ async fn get_og_image(
         }
     }
 
+    // An empty card isn't kept on disk either, so don't let the edge hold it long.
+    let cache_control = if card.artists.is_empty() { OG_CACHE_EMPTY } else { OG_CACHE_FINAL };
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "image/png")
-        .header(header::CACHE_CONTROL, "public, max-age=86400") // 24 hours
+        .header(header::CACHE_CONTROL, cache_control)
         .body(Body::from(image_bytes))
         .unwrap())
 }

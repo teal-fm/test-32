@@ -1,9 +1,9 @@
-import { API_BASE, SITE, YEAR } from "./data";
+import { SITE, YEAR } from "./data";
 
 export function wrappedHead(handle: string) {
   const title = `@${handle}'s ${YEAR} year in music · teal.fm`;
   const description = `${handle}'s ${YEAR} in music, as tracked by teal.fm.`;
-  const image = `${API_BASE}/api/wrapped/${YEAR}/og?handle=${encodeURIComponent(handle)}`;
+  const image = `https://${SITE}/og/${YEAR}/${encodeURIComponent(handle)}.png`;
   return {
     meta: [
       { title },
