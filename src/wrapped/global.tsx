@@ -157,6 +157,67 @@ function AwardCard({ s, profiles, active, delay }: { s: Spotlight; profiles: Rec
   );
 }
 
+/* ───────────────────────── built on teal ───────────────────────── */
+
+type Shoutout = { name: string; by: string; href: string; link: string; blurb: string };
+
+const BUILT_ON_TEAL: Shoutout[][] = [
+  [
+    {
+      name: "malachite",
+      by: "ewan croft",
+      href: "https://malachite.croft.click/",
+      link: "malachite.croft.click",
+      blurb: "bring your history with you. imports last.fm, spotify, apple music, youtube music and listenbrainz exports straight into your teal.fm repo.",
+    },
+    {
+      name: "multi-scrobbler",
+      by: "foxxmd",
+      href: "https://docs.multi-scrobbler.app/configuration/clients/tealfm/",
+      link: "docs.multi-scrobbler.app",
+      blurb: "a self-hosted hub that watches all your players and sends every play to teal.fm, alongside everywhere else you keep track.",
+    },
+  ],
+  [
+    {
+      name: "colibri",
+      by: "colibri.social",
+      href: "https://bsky.app/profile/colibri.social/post/3n2qljsv2hc24",
+      link: "see the post",
+      blurb: "reads what you're playing on teal.fm and shows the artist and track right next to your name in the member list.",
+    },
+    {
+      name: "bailey's ipod",
+      by: "bailey townsend",
+      href: "https://bsky.app/profile/pds.dad/post/3n2mnwzsrf22s",
+      link: "see the post",
+      blurb: "listening history synced from an actual ipod to teal.fm. the click wheel lives on.",
+    },
+    {
+      name: "atmochi",
+      by: "arigonzalez.dev",
+      href: "https://atmochi.pet/",
+      link: "atmochi.pet",
+      blurb: "a little atproto pet to look after, and yes, it has a teal.fm item.",
+    },
+  ],
+];
+
+function ShoutoutCard({ x, active, delay }: { x: Shoutout; active: boolean; delay: number }) {
+  return (
+    <Rise as="li" active={active} delay={delay} y={28} className="cutout flex min-w-0 flex-col p-[min(5cqw,1.5rem)]">
+      <h3 className="display break-words text-[min(10cqw,3.25rem)]">
+        <TealLink href={x.href}>{x.name}</TealLink>
+      </h3>
+      <p className="font-hand mt-1 text-[1.4rem] leading-none text-[var(--pop)]">by {x.by}</p>
+      <p className="mt-4 flex-1 text-[min(4.2cqw,1.05rem)] leading-snug opacity-85 text-pretty">{x.blurb}</p>
+      <TealLink href={x.href} className="meta mt-4 self-start text-xs font-bold uppercase tracking-[0.12em]">
+        {x.link} →
+      </TealLink>
+    </Rise>
+  );
+}
+
 /* ───────────────────────── sections ───────────────────────── */
 
 /** The extra sections, keyed by the existing section they follow. */
@@ -744,6 +805,77 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
   const obsessed = awardsSlide("awards-obsessed", "the obsessed", "teal", "awards, part two", "the deep divers and the devoted.", ["explorer", "superfan", "on_repeat"], <SketchWave className="h-6 w-14 text-[var(--pop)]" />);
   for (const x of [dedicated, obsessed]) if (x) people.push(x);
   after("spread", ...people);
+
+  // shoutouts to things people built on top of teal
+  const [tools, everywhere] = BUILT_ON_TEAL;
+  after(
+    "spread",
+    {
+      id: "built-on-teal",
+      label: "built on teal",
+      mood: "yellow",
+      render: (active) => (
+        <SlideFrame
+          mood="yellow"
+          format="scroll"
+          stickers={
+            <>
+              <Sticker active={active} delay={0.5} tilt={-12} className="hidden lg:block absolute right-[4%] top-[8%]">
+                <StickerMixtape className="h-16 w-22" />
+              </Sticker>
+              <Sticker active={active} delay={0.65} tilt={18} className="absolute -right-8 -bottom-8">
+                <StickerCD className="h-24 w-24 sm:h-30 sm:w-30" />
+              </Sticker>
+            </>
+          }
+        >
+          <div className="flex items-start justify-between">
+            <Kicker active={active}>built on teal</Kicker>
+            <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />
+          </div>
+          <Rise active={active} delay={0.05}>
+            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">getting your plays in.</h2>
+          </Rise>
+          <ul className="grid grid-cols-1 gap-[min(4cqw,1.25rem)] @3xl:grid-cols-2">
+            {tools.map((x, i) => (
+              <ShoutoutCard key={x.name} x={x} active={active} delay={0.2 + i * 0.15} />
+            ))}
+          </ul>
+        </SlideFrame>
+      ),
+    },
+    {
+      id: "built-on-teal-2",
+      label: "teal out in the wild",
+      mood: "paper",
+      render: (active) => (
+        <SlideFrame
+          mood="paper"
+          format="scroll"
+          stickers={
+            <>
+              <Sticker active={active} delay={0.6} tilt={-10} className="hidden lg:block absolute right-[4%] top-[8%]">
+                <StickerPlanet className="h-18 w-24" />
+              </Sticker>
+            </>
+          }
+        >
+          <div className="flex items-start justify-between">
+            <Kicker active={active}>built on teal, part two</Kicker>
+            <SketchHeart className="h-7 w-7 text-[var(--pop)]" />
+          </div>
+          <Rise active={active} delay={0.05}>
+            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">your music, showing up everywhere.</h2>
+          </Rise>
+          <ul className="grid grid-cols-1 gap-[min(4cqw,1.25rem)] @3xl:grid-cols-3">
+            {everywhere.map((x, i) => (
+              <ShoutoutCard key={x.name} x={x} active={active} delay={0.2 + i * 0.15} />
+            ))}
+          </ul>
+        </SlideFrame>
+      ),
+    },
+  );
 
   return out;
 }
