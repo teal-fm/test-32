@@ -302,8 +302,16 @@ pub async fn mark_imported(pool: &PgPool, did: &str, years: &str, plays: i64, so
     Ok(())
 }
 
-/// Refresh materialized views with concurrent refresh to allow reads during update
+/// Refresh materialized views with concurrent refresh to allow reads during update.
+/// Splits combined artist credits first (see the split_artist_credits migration).
 pub async fn refresh_user_stats(pool: &PgPool) -> Result<()> {
+    let split: i64 = sqlx::query_scalar("SELECT normalize_artist_credits()")
+        .fetch_one(pool)
+        .await?;
+    if split > 0 {
+        tracing::info!("split combined artist credits on {split} plays");
+    }
+
     sqlx::query("REFRESH MATERIALIZED VIEW CONCURRENTLY user_artist_stats")
         .execute(pool)
         .await?;
