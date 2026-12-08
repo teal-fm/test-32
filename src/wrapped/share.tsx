@@ -1,5 +1,5 @@
 import html2canvas from "html2canvas-pro";
-import { Check, Copy, Download, Grid, Minus, Moon, Plus, RotateCcw, RotateCw, Shuffle, Sun, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, FileText, Grid, Minus, Moon, Plus, RotateCcw, RotateCw, Shuffle, Sun, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { artistImage, bskyIntent, derive, SITE, type TopArtist, type TopTrack, type WrappedData } from "./data";
 import {
@@ -817,6 +817,46 @@ function ShareCardView({
   );
 }
 
+function buildAltText(d: WrappedData, kind: ShareKind, config: ShareConfig): string {
+  const caption = config.caption.trim();
+  const footer = `recapped via ${SITE}`;
+  const list = (title: string, rows: string[]) =>
+    rows.length ? [`${title}:`, ...rows.map((r, i) => `${i + 1}. ${r}`)].join("\n") : null;
+  const lines: Array<string | null> = [];
+
+  if (kind === "summary") {
+    lines.push(`${caption || `my ${d.year} year in music`}\n${Math.round(d.total_minutes).toLocaleString()} minutes`);
+    lines.push(list("top artists", d.top_artists.slice(0, 5).map((r) => r.name)));
+    lines.push(list("top songs", d.top_tracks.slice(0, 5).map((r) => `${r.title} - ${r.artist}`)));
+  } else if (kind === "artist") {
+    const a = d.top_artists[0];
+    lines.push(caption || `my #1 artist of ${d.year}`);
+    if (a) lines.push(`${a.name}\n${Math.round(a.minutes / 60).toLocaleString()} hours · ${a.plays.toLocaleString()} plays`);
+  } else if (kind === "song") {
+    const t = d.top_tracks[0];
+    lines.push(caption || `my song of ${d.year}`);
+    if (t) lines.push(`${t.title} - ${t.artist}\n${t.plays.toLocaleString()} plays`);
+  } else {
+    const h = Math.floor(d.longest_session_minutes / 60);
+    const mm = Math.round(d.longest_session_minutes % 60);
+    lines.push(caption || `my ${d.year} in numbers`);
+    lines.push(
+      [
+        `${Math.round(d.total_minutes).toLocaleString()} minutes`,
+        `${d.total_plays.toLocaleString()} plays`,
+        `${d.new_artists_count.toLocaleString()} artists`,
+        `${d.longest_streak} day streak`,
+        `${h > 0 ? `${h}h ${mm}m` : `${mm}m`} longest session`,
+        `${Math.round(d.listening_diversity * 100)}% unique songs`,
+      ].join("\n"),
+    );
+    if (config.showPersona) lines.push(`i'm a ${derive(d).persona.name}`);
+  }
+
+  lines.push(footer);
+  return lines.filter(Boolean).join("\n\n");
+}
+
 const CARD_TABS: Array<{ kind: ShareKind; label: string }> = [
   { kind: "summary", label: "top fives" },
   { kind: "artist", label: "top artist" },
@@ -852,6 +892,18 @@ function ShareStudioModal({
   const previewWrapRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(400);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [altState, setAltState] = useState<"idle" | "copied" | "failed">("idle");
+
+  const copyAltText = async () => {
+    try {
+      await navigator.clipboard.writeText(buildAltText(d, kind, config));
+      setAltState("copied");
+    } catch (err) {
+      console.error("copy alt text failed", err);
+      setAltState("failed");
+    }
+    setTimeout(() => setAltState("idle"), 2000);
+  };
 
   useEffect(() => {
     const el = previewWrapRef.current;
@@ -1239,7 +1291,7 @@ function ShareStudioModal({
             </div>
 
             {/* export actions */}
-            <div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row">
+            <div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row sm:flex-wrap">
               <button
                 type="button"
                 onClick={onDownload}
@@ -1257,6 +1309,14 @@ function ShareStudioModal({
               >
                 {copyState === "copied" ? <Check className="h-4 w-4 text-[var(--pop)]" /> : <Copy className="h-4 w-4" />}
                 {copyState === "busy" ? "copying…" : copyState === "copied" ? "copied!" : copyState === "failed" ? "unavailable" : "copy"}
+              </button>
+              <button
+                type="button"
+                onClick={copyAltText}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ink)] bg-[var(--bg)] px-4 text-sm font-semibold text-[var(--ink)] shadow-[2px_3px_0_var(--shadow)] hover:opacity-85"
+              >
+                {altState === "copied" ? <Check className="h-4 w-4 text-[var(--pop)]" /> : <FileText className="h-4 w-4" />}
+                {altState === "copied" ? "copied!" : altState === "failed" ? "unavailable" : "copy alt text"}
               </button>
               <a
                 href={bskyIntent(handle)}
