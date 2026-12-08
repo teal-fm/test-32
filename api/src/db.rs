@@ -362,30 +362,19 @@ pub async fn find_similar_users(
               AND EXTRACT(YEAR FROM played_at) = $2
             GROUP BY 1
         ),
-        other_users AS (
-            SELECT
-                user_did,
-                array_agg(DISTINCT lower(btrim(artist->>'artistName'))) as artists
+        other_artists AS (
+            SELECT DISTINCT user_did, lower(btrim(artist->>'artistName')) as key
             FROM user_plays, jsonb_array_elements(artists) as artist
             WHERE user_did != $1
               AND EXTRACT(YEAR FROM played_at) = $2
-            GROUP BY user_did
-        ),
-        shared AS (
-            SELECT
-                ou.user_did,
-                ARRAY(
-                    SELECT ua.artist FROM user_artists ua
-                    WHERE ua.key = ANY(ou.artists)
-                ) as shared_artists
-            FROM other_users ou
         )
         SELECT
-            user_did,
-            cardinality(shared_artists) as shared_count,
-            shared_artists
-        FROM shared
-        WHERE cardinality(shared_artists) > 0
+            oa.user_did,
+            COUNT(*)::INT as shared_count,
+            array_agg(ua.artist ORDER BY ua.artist) as shared_artists
+        FROM other_artists oa
+        JOIN user_artists ua ON ua.key = oa.key
+        GROUP BY oa.user_did
         ORDER BY shared_count DESC
         LIMIT $3
         "#,
