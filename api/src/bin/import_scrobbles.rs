@@ -182,7 +182,14 @@ enum Outcome {
     Empty { source: RepoSource },
 }
 
-async fn import_did(pool: &sqlx::PgPool, did: &str, years: Option<Years>) -> anyhow::Result<Outcome> {
+/// `stage` is told what the import moves on to, for single-user progress.
+async fn import_did(
+    pool: &sqlx::PgPool,
+    did: &str,
+    years: Option<Years>,
+    stage: &dyn Fn(String),
+) -> anyhow::Result<Outcome> {
+    stage("downloading repo…".into());
     let (scrobbles, source) = atproto::fetch_scrobbles_with_source(did).await?;
     let scrobbles: Vec<_> = match years {
         Some(range) => scrobbles
@@ -199,10 +206,37 @@ async fn import_did(pool: &sqlx::PgPool, did: &str, years: Option<Years>) -> any
     if scrobbles.is_empty() {
         return Ok(Outcome::Empty { source });
     }
+    stage(format!("storing {} plays from {source}…", group(scrobbles.len() as u64)));
     let new = db::insert_user_plays(pool, did, &scrobbles)
         .await
         .context("storing plays")?;
     Ok(Outcome::Imported { plays: scrobbles.len(), new, source })
+}
+
+/// Single-user progress: the spinner shows the current step, and each step is
+/// also logged with how long it took, so progress shows without a terminal.
+struct Stages {
+    bar: ProgressBar,
+    current: Mutex<Option<(String, Instant)>>,
+}
+
+impl Stages {
+    fn new(bar: ProgressBar) -> Self {
+        Self { bar, current: Mutex::new(None) }
+    }
+
+    fn start(&self, msg: String) {
+        self.done();
+        tracing::info!("{msg}");
+        self.bar.set_message(msg.clone());
+        *self.current.lock().unwrap() = Some((msg, Instant::now()));
+    }
+
+    fn done(&self) {
+        if let Some((msg, at)) = self.current.lock().unwrap().take() {
+            tracing::info!("{} done in {:.1}s", msg.trim_end_matches('…'), at.elapsed().as_secs_f64());
+        }
+    }
 }
 
 /// Refreshes the stats views, then drops cached wrapped pages for users
@@ -244,16 +278,34 @@ async fn main() -> anyhow::Result<()> {
 
     if let Some(did) = &args.did {
         let started = Instant::now();
-        match import_did(&pool, did, args.years).await? {
+        bar.set_style(ProgressStyle::with_template("{spinner:.cyan} [{elapsed_precise}] {msg}").unwrap());
+        bar.enable_steady_tick(Duration::from_millis(100));
+        let stages = Stages::new(bar.clone());
+        let stage = |msg: String| stages.start(msg);
+        let outcome = import_did(&pool, did, args.years, &stage).await;
+        let outcome = match outcome {
+            Ok(o) => o,
+            Err(e) => {
+                bar.finish_and_clear();
+                return Err(e);
+            }
+        };
+        match outcome {
             Outcome::Imported { plays, new, source } => {
+                stages.start(format!("refreshing stats (+{} new plays)…", group(new)));
                 db::refresh_user_stats(&pool).await?;
                 db::invalidate_wrapped(&pool, std::slice::from_ref(did)).await?;
+                stages.done();
+                bar.finish_and_clear();
                 tracing::info!(
                     "{did}: {plays} plays in {years_key} (+{new} new) via {source} in {:.1}s",
                     started.elapsed().as_secs_f64()
                 );
             }
-            Outcome::Empty { source } => tracing::info!("{did}: no plays in {years_key} (via {source})"),
+            Outcome::Empty { source } => {
+                bar.finish_and_clear();
+                tracing::info!("{did}: no plays in {years_key} (via {source})")
+            }
         }
         return Ok(());
     }
@@ -335,7 +387,7 @@ async fn main() -> anyhow::Result<()> {
             let years_key = years_key.clone();
             async move {
                 let t = Instant::now();
-                match import_did(&pool, &did, args.years).await {
+                match import_did(&pool, &did, args.years, &|_| {}).await {
                     Ok(Outcome::Imported { plays, new, source }) => {
                         counts.imported.fetch_add(1, Ordering::Relaxed);
                         counts.plays.fetch_add(plays as u64, Ordering::Relaxed);
