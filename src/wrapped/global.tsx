@@ -251,7 +251,8 @@ function BskyEmbed({ uri, colorMode = "system", className = "" }: { uri: string;
         src={`${EMBED_ORIGIN}/embed/${uri.slice("at://".length)}?${params}`}
         loading="lazy"
         className="block w-full border-0"
-        style={{ height: height ?? 480 }}
+        // the embed page doesn't declare a color-scheme; match it so browsers don't paint an opaque backdrop behind the card's rounded corners
+        style={{ height: height ?? 480, colorScheme: "light" }}
         scrolling="no"
         allow="fullscreen; autoplay; picture-in-picture"
       />
@@ -873,7 +874,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
 
   after(
     "spread",
-    shoutoutSlide("built-on-teal", "built on teal", "yellow", "built on teal", "getting your plays in.", tools, <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />, (active) => (
+    shoutoutSlide("built-on-teal", "built on teal", "yellow", "showcase: built on teal, part one", "getting your plays in.", tools, <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />, (active) => (
       <>
         <Sticker active={active} delay={0.5} tilt={-12} className="hidden lg:block absolute right-[4%] top-[8%]">
           <StickerMixtape className="h-16 w-22" />
@@ -883,14 +884,14 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
         </Sticker>
       </>
     )),
-    shoutoutSlide("built-on-teal-2", "teal out in the wild", "paper", "built on teal, part two", "your music, showing up everywhere.", everywhere, <SketchHeart className="h-7 w-7 text-[var(--pop)]" />, (active) => (
+    shoutoutSlide("built-on-teal-2", "teal out in the wild", "paper", "showcase: built on teal, part two", "your music, showing up everywhere.", everywhere, <SketchHeart className="h-7 w-7 text-[var(--pop)]" />, (active) => (
       <Sticker active={active} delay={0.6} tilt={-10} className="hidden lg:block absolute right-[4%] top-[8%]">
         <StickerPlanet className="h-18 w-24" />
       </Sticker>
     )),
     {
       id: "baileys-ipod",
-      label: "bailey's ipod",
+      label: "ipod stamper",
       mood: "ink",
       render: (active) => (
         <SlideFrame
@@ -903,13 +904,13 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           }
         >
           <div className="flex items-start justify-between">
-            <Kicker active={active}>built on teal, part three</Kicker>
+            <Kicker active={active}>showcase: built on teal, part three</Kicker>
             <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />
           </div>
           <div className="grid gap-[min(6cqw,3rem)] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)] @3xl:items-center">
             <div className="min-w-0">
               <Rise active={active} delay={0.05}>
-                <h2 className="display text-[min(13cqw,6.5rem)]">bailey's ipod.</h2>
+                <h2 className="display text-[min(13cqw,4.75rem)]">ipod stamper.</h2>
               </Rise>
               <Rise active={active} delay={0.2}>
                 <p className="font-hand mt-2 text-[1.6rem] leading-none text-[var(--pop)]">
@@ -918,9 +919,6 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
               </Rise>
               <Rise active={active} delay={0.3} className="mt-5 max-w-xl">
                 <Lede>plug in an ipod nano, and its plays sync straight to a pds and onto teal.fm. the click wheel lives on.</Lede>
-              </Rise>
-              <Rise active={active} delay={0.45} className="mt-4">
-                <Note>hit play on the video to see it in action.</Note>
               </Rise>
             </div>
             <Rise active={active} delay={0.35} className="min-w-0">
