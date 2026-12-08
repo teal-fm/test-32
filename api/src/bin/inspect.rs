@@ -1,4 +1,3 @@
-mod import_scrobbles;
 
 use anyhow::Result;
 use sqlx::postgres::PgPool;

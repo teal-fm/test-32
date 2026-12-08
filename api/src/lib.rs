@@ -2,13 +2,14 @@ use axum::{
     body::Body,
     extract::{Path, Query, State},
     http::header,
-    response::{Json, Response},
+    response::{IntoResponse, Json, Response},
     routing::get,
     Router,
 };
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPool;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
@@ -20,14 +21,63 @@ pub mod db;
 pub mod fanart;
 pub mod models;
 pub mod og_image;
+pub mod repo_fetch;
 pub mod wrapped;
+
+fn norm_title(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn score_mb_release(release: &serde_json::Value, release_name: Option<&str>) -> i32 {
+    let mut score = 0;
+    if let Some(rn) = release_name.map(norm_title).filter(|s| !s.is_empty()) {
+        if let Some(rt) = release
+            .get("title")
+            .and_then(|t| t.as_str())
+            .map(norm_title)
+            .filter(|s| !s.is_empty())
+        {
+            if rt == rn {
+                score += 100;
+            } else if rt.contains(&rn) || rn.contains(&rt) {
+                score += 40;
+            }
+        }
+    }
+    if release.get("status").and_then(|s| s.as_str()) == Some("Official") {
+        score += 30;
+    }
+    if let Some(rg) = release.get("release-group") {
+        match rg.get("primary-type").and_then(|p| p.as_str()) {
+            Some("Album") => score += 25,
+            Some("EP") => score += 15,
+            Some("Single") => score += 10,
+            _ => {}
+        }
+        let lower_name = release_name.map(|s| s.to_lowercase()).unwrap_or_default();
+        if let Some(sec) = rg.get("secondary-types").and_then(|s| s.as_array()) {
+            let is_comp = sec.iter().filter_map(|v| v.as_str()).any(|t| {
+                matches!(t, "Compilation" | "Live" | "Remix" | "DJ-mix")
+                    && !lower_name.contains(&t.to_lowercase())
+            });
+            if is_comp {
+                score -= 60;
+            }
+        }
+    }
+    score
+}
 
 async fn lookup_release_from_recording(
     client: &reqwest::Client,
     recording_mb_id: &str,
+    release_name: Option<&str>,
 ) -> Result<Option<String>, reqwest::Error> {
     let url = format!(
-        "https://musicbrainz.org/ws/2/recording/{}?fmt=json&inc=releases",
+        "https://musicbrainz.org/ws/2/recording/{}?fmt=json&inc=releases+release-groups",
         recording_mb_id
     );
 
@@ -45,10 +95,17 @@ async fn lookup_release_from_recording(
     let releases = data.get("releases").and_then(|r| r.as_array());
 
     if let Some(releases) = releases {
-        if let Some(first_release) = releases.first() {
-            if let Some(release_id) = first_release.get("id").and_then(|id| id.as_str()) {
-                return Ok(Some(release_id.to_string()));
-            }
+        let best = releases
+            .iter()
+            .filter_map(|r| {
+                r.get("id")
+                    .and_then(|id| id.as_str())
+                    .map(|id| (score_mb_release(r, release_name), id))
+            })
+            .max_by_key(|(s, _)| *s);
+
+        if let Some((_, release_id)) = best {
+            return Ok(Some(release_id.to_string()));
         }
     }
 
@@ -86,6 +143,10 @@ pub struct WrappedData {
     similar_users: Option<Vec<MusicBuddy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     profile_picture: Option<String>,
+    /// Last year's summary when the user has plays then, for comparisons.
+    /// `default` so wrapped data cached before this field still parses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_year: Option<wrapped::PreviousYear>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -101,6 +162,58 @@ pub struct GlobalWrappedData {
     #[serde(skip_serializing_if = "Option::is_none")]
     user_percentile: Option<GlobalUserPercentile>,
     distribution: GlobalDistribution,
+    #[serde(default)]
+    extras: GlobalExtrasData,
+    /// Handle and avatar for every DID named in `top_users` and `extras.spotlights`.
+    #[serde(default)]
+    profiles: HashMap<String, Profile>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct GlobalExtrasData {
+    total_plays: u64,
+    monthly_plays: Vec<u64>,
+    weekday_plays: Vec<u64>,
+    busiest_day: Option<wrapped::BusiestDay>,
+    top_albums: Vec<wrapped::GlobalAlbum>,
+    shared_artists: Vec<SharedArtistData>,
+    shared_track: Option<wrapped::SharedTrack>,
+    solo_artists: u64,
+    one_play_tracks: u64,
+    spotlights: Vec<wrapped::Spotlight>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SharedArtistData {
+    name: String,
+    listeners: u64,
+    plays: u64,
+    mb_id: Option<String>,
+    image_url: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct Profile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    handle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    avatar: Option<String>,
+}
+
+/// A DID's handle and profile picture, each None when it can't be resolved.
+async fn resolve_profile(did: &str) -> Profile {
+    let handle = match atproto::resolve_did_document(did).await {
+        Ok(doc) => doc.handle,
+        Err(e) => {
+            tracing::debug!("failed to resolve did doc for {}: {}", did, e);
+            return Profile::default();
+        }
+    };
+    let avatar = atproto::fetch_profile_picture(did).await.unwrap_or_else(|e| {
+        tracing::debug!("failed to fetch pfp for {}: {}", did, e);
+        None
+    });
+    Profile { handle, avatar }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -199,6 +312,17 @@ struct OgImageQuery {
     handle: String,
 }
 
+async fn previous_year(state: &AppState, did: &str, year: u32) -> Option<wrapped::PreviousYear> {
+    let prev = year.checked_sub(1)?;
+    match wrapped::calculate_previous_year(&state.db, did, prev).await {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!("failed to calculate {} comparison for {}: {}", prev, did, e);
+            None
+        }
+    }
+}
+
 #[axum::debug_handler]
 async fn get_wrapped(
     State(state): State<AppState>,
@@ -207,8 +331,42 @@ async fn get_wrapped(
 ) -> Result<Json<WrappedData>, axum::http::StatusCode> {
     let did = &params.did;
 
-    if let Ok(Some(cached)) = db::get_cached_wrapped(&state.db, did, year).await {
+    if let Ok(Some(mut cached)) = db::get_cached_wrapped(&state.db, did, year).await {
         tracing::info!("returning cached data for {} year {}", did, year);
+        // Cached wrapped data never expires, but artist photos do (sources
+        // change and get better), so re-resolve them. Usually these are
+        // artist_images cache hits; after a source change they're refetched.
+        let lookups = cached.top_artists.iter().map(|artist| {
+            fanart::get_artist_image(
+                &state.db,
+                artist.mb_id.as_deref(),
+                &artist.name,
+                &state.spotify_client_id,
+                &state.spotify_client_secret,
+                &state.fanart_api_key,
+            )
+        });
+        let results = join_all(lookups).await;
+        let mut changed = false;
+        // Cached before comparisons existed, or before last year's plays
+        // were imported: a cheap per-(user, year) view lookup when absent.
+        if cached.previous_year.is_none() {
+            cached.previous_year = previous_year(&state, did, year).await;
+            changed |= cached.previous_year.is_some();
+        }
+        for (artist, result) in cached.top_artists.iter_mut().zip(results) {
+            if let Ok(Some(url)) = result {
+                if artist.image_url.as_deref() != Some(url.as_str()) {
+                    artist.image_url = Some(url);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            if let Err(e) = db::cache_wrapped(&state.db, did, year, &cached).await {
+                tracing::warn!("failed to update cached wrapped data: {}", e);
+            }
+        }
         return Ok(Json(cached));
     }
 
@@ -263,35 +421,26 @@ async fn get_wrapped(
             .map(|(track, count, duration)| (Some(track.clone()), Some(*count), Some(*duration)))
             .unwrap_or((None, None, None));
 
-        // Fetch artist image if we have an MB ID
-        let image_url = if let Some(ref mbid) = mb_id {
-            tracing::info!("fetching artist image for {} (mbid: {})", name, mbid);
-            match fanart::get_artist_image(
-                &state.db,
-                mbid,
-                &name,
-                &state.spotify_client_id,
-                &state.spotify_client_secret,
-                &state.fanart_api_key,
-            )
-            .await
-            {
-                Ok(url) => {
-                    if let Some(ref u) = url {
-                        tracing::info!("successfully fetched image for {}: {}", name, u);
-                    } else {
-                        tracing::warn!("no image found for {}", name);
-                    }
-                    url
+        let image_url = match fanart::get_artist_image(
+            &state.db,
+            mb_id.as_deref(),
+            &name,
+            &state.spotify_client_id,
+            &state.spotify_client_secret,
+            &state.fanart_api_key,
+        )
+        .await
+        {
+            Ok(url) => {
+                if url.is_none() {
+                    tracing::debug!("no image found for {}", name);
                 }
-                Err(e) => {
-                    tracing::error!("failed to fetch artist image for {}: {}", name, e);
-                    None
-                }
+                url
             }
-        } else {
-            tracing::debug!("no mbid for artist {}, skipping image fetch", name);
-            None
+            Err(e) => {
+                tracing::error!("failed to fetch artist image for {}: {}", name, e);
+                None
+            }
         };
 
         top_artists.push(TopArtist {
@@ -337,28 +486,11 @@ async fn get_wrapped(
         Ok(users) => {
             let mut buddies = Vec::new();
             for u in users {
-                // Resolve handle and profile picture for each similar user
-                let (handle, profile_picture) = match atproto::resolve_did_document(&u.did).await {
-                    Ok(doc) => {
-                        let pfp = match atproto::fetch_profile_picture(&u.did).await {
-                            Ok(url) => url,
-                            Err(e) => {
-                                tracing::debug!("failed to fetch pfp for {}: {}", u.did, e);
-                                None
-                            }
-                        };
-                        (doc.handle, pfp)
-                    }
-                    Err(e) => {
-                        tracing::debug!("failed to resolve did doc for {}: {}", u.did, e);
-                        (None, None)
-                    }
-                };
-
+                let profile = resolve_profile(&u.did).await;
                 buddies.push(MusicBuddy {
                     did: u.did,
-                    handle,
-                    profile_picture,
+                    handle: profile.handle,
+                    profile_picture: profile.avatar,
                     similarity_score: u.similarity_score,
                     shared_artist_count: u.shared_artists.len() as u32,
                     shared_artists: u.shared_artists,
@@ -405,6 +537,7 @@ async fn get_wrapped(
         top_hour: stats.top_hour,
         longest_session_minutes: stats.longest_session_minutes,
         profile_picture,
+        previous_year: previous_year(&state, did, year).await,
     };
 
     if let Err(e) = db::cache_wrapped(&state.db, did, year, &data).await {
@@ -414,19 +547,75 @@ async fn get_wrapped(
     Ok(Json(data))
 }
 
+/// How long a computed global response is served before it is rebuilt in the background.
+const GLOBAL_CACHE_TTL_SECS: f64 = 30.0 * 60.0;
+
+/// Only one global rebuild runs at a time; it is heavy SQL plus image and MusicBrainz lookups.
+static GLOBAL_REBUILD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn global_json(data: GlobalWrappedData) -> Response {
+    (
+        [(header::CACHE_CONTROL, "public, max-age=300")],
+        Json(data),
+    )
+        .into_response()
+}
+
+async fn rebuild_global_wrapped(
+    state: &AppState,
+    year: u32,
+) -> Result<GlobalWrappedData, axum::http::StatusCode> {
+    tracing::info!("calculating global wrapped stats for year {}", year);
+    let data = build_global_wrapped(state, year, None).await?;
+    if let Err(e) = wrapped::cache_global_wrapped(&state.db, year, &data).await {
+        tracing::warn!("failed to cache global wrapped data: {}", e);
+    }
+    Ok(data)
+}
+
 #[axum::debug_handler]
 async fn get_global_wrapped(
     State(state): State<AppState>,
     Path(year): Path<u32>,
     Query(params): Query<GlobalWrappedQuery>,
-) -> Result<Json<GlobalWrappedData>, axum::http::StatusCode> {
-    if let Ok(Some(_cached)) = wrapped::get_cached_global_wrapped(&state.db, year).await {
-        tracing::info!("returning cached global data for year {}", year);
-    } else {
-        tracing::info!("calculating global wrapped stats for year {}", year);
+) -> Result<Response, axum::http::StatusCode> {
+    // A per-user percentile can't come from the shared cache.
+    if let Some(did) = params.did.as_deref() {
+        let data = build_global_wrapped(&state, year, Some(did)).await?;
+        return Ok(Json(data).into_response());
     }
 
-    let user_did = params.did.as_deref();
+    match wrapped::get_cached_global_wrapped::<GlobalWrappedData>(&state.db, year).await {
+        Ok(Some((data, age_secs))) => {
+            // Serve what we have; refresh stale data in the background so no request waits.
+            if age_secs > GLOBAL_CACHE_TTL_SECS {
+                if let Ok(guard) = GLOBAL_REBUILD.try_lock() {
+                    let state = state.clone();
+                    tokio::spawn(async move {
+                        let _guard = guard;
+                        let _ = rebuild_global_wrapped(&state, year).await;
+                    });
+                }
+            }
+            return Ok(global_json(data));
+        }
+        Ok(None) => {}
+        Err(e) => tracing::warn!("failed to read global wrapped cache: {}", e),
+    }
+
+    // Cold cache: the first request builds it, concurrent ones wait and then read it.
+    let _guard = GLOBAL_REBUILD.lock().await;
+    if let Ok(Some((data, _))) = wrapped::get_cached_global_wrapped::<GlobalWrappedData>(&state.db, year).await {
+        return Ok(global_json(data));
+    }
+    Ok(global_json(rebuild_global_wrapped(&state, year).await?))
+}
+
+async fn build_global_wrapped(
+    state: &AppState,
+    year: u32,
+    user_did: Option<&str>,
+) -> Result<GlobalWrappedData, axum::http::StatusCode> {
     let stats = wrapped::calculate_global_wrapped_stats(&state.db, year, user_did)
         .await
         .map_err(|e| {
@@ -434,11 +623,7 @@ async fn get_global_wrapped(
             axum::http::StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
-    if let Err(e) = wrapped::cache_global_wrapped(&state.db, year, &stats).await {
-        tracing::warn!("failed to cache global wrapped data: {}", e);
-    }
-
-    let top_users = stats
+    let top_users: Vec<TopUser> = stats
         .top_users
         .into_iter()
         .map(|(did, plays, minutes)| TopUser {
@@ -448,32 +633,86 @@ async fn get_global_wrapped(
         })
         .collect();
 
+    // The extras are a bonus: if they fail, the rest of the deck still works.
+    let extras = wrapped::calculate_global_extras(&state.db, year)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("failed to calculate global extras: {}", e);
+            wrapped::GlobalExtras::default()
+        });
+
+    let mut dids: Vec<&str> = top_users
+        .iter()
+        .map(|u| u.did.as_str())
+        .chain(extras.spotlights.iter().map(|s| s.did.as_str()))
+        .collect();
+    dids.sort_unstable();
+    dids.dedup();
+    let profiles: HashMap<String, Profile> = futures::future::join_all(
+        dids.into_iter()
+            .map(|did| async move { (did.to_string(), resolve_profile(did).await) }),
+    )
+    .await
+    .into_iter()
+    .collect();
+
     let spotify_client_id = std::env::var("SPOTIFY_CLIENT_ID").unwrap_or_default();
     let spotify_client_secret = std::env::var("SPOTIFY_CLIENT_SECRET").unwrap_or_default();
     let fanart_api_key = std::env::var("FANART_API_KEY").unwrap_or_default();
 
+    let mut shared_artists = Vec::new();
+    for a in extras.shared_artists {
+        let image_url = fanart::get_artist_image(
+            &state.db,
+            a.mb_id.as_deref(),
+            &a.name,
+            &spotify_client_id,
+            &spotify_client_secret,
+            &fanart_api_key,
+        )
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("failed to fetch image for {}: {}", a.name, e);
+            None
+        });
+        shared_artists.push(SharedArtistData {
+            name: a.name,
+            listeners: a.listeners,
+            plays: a.plays,
+            mb_id: a.mb_id,
+            image_url,
+        });
+    }
+    let extras = GlobalExtrasData {
+        total_plays: extras.total_plays,
+        monthly_plays: extras.monthly_plays,
+        weekday_plays: extras.weekday_plays,
+        busiest_day: extras.busiest_day,
+        top_albums: extras.top_albums,
+        shared_artists,
+        shared_track: extras.shared_track,
+        solo_artists: extras.solo_artists,
+        one_play_tracks: extras.one_play_tracks,
+        spotlights: extras.spotlights,
+    };
+
     let mut top_artists: Vec<GlobalTopArtist> = Vec::new();
     for (name, plays, minutes, mb_id) in stats.top_artists {
-        let image_url = if let Some(id) = &mb_id {
-            match fanart::get_artist_image(
-                &state.db,
-                id,
-                &name,
-                &spotify_client_id,
-                &spotify_client_secret,
-                &fanart_api_key,
-            )
-            .await
-            {
-                Ok(Some(url)) => Some(url),
-                Ok(None) => None,
-                Err(e) => {
-                    tracing::warn!("failed to fetch image for {}: {}", name, e);
-                    None
-                }
+        let image_url = match fanart::get_artist_image(
+            &state.db,
+            mb_id.as_deref(),
+            &name,
+            &spotify_client_id,
+            &spotify_client_secret,
+            &fanart_api_key,
+        )
+        .await
+        {
+            Ok(url) => url,
+            Err(e) => {
+                tracing::warn!("failed to fetch image for {}: {}", name, e);
+                None
             }
-        } else {
-            None
         };
 
         top_artists.push(GlobalTopArtist {
@@ -496,7 +735,13 @@ async fn get_global_wrapped(
 
                     if release_mb_id.is_none() {
                         if let Some(ref recording_mb_id) = metadata.recording_mb_id {
-                            match lookup_release_from_recording(&value, recording_mb_id).await {
+                            match lookup_release_from_recording(
+                                &value,
+                                recording_mb_id,
+                                metadata.release_name.as_deref(),
+                            )
+                            .await
+                            {
                                 Ok(Some(id)) => release_mb_id = Some(id),
                                 Ok(None) => {
                                     tracing::debug!(
@@ -553,9 +798,11 @@ async fn get_global_wrapped(
         top_tracks,
         user_percentile,
         distribution,
+        extras,
+        profiles,
     };
 
-    Ok(Json(data))
+    Ok(data)
 }
 
 async fn health_check() -> &'static str {
@@ -568,143 +815,66 @@ async fn get_og_image(
     Path(year): Path<u32>,
     Query(params): Query<OgImageQuery>,
 ) -> Result<Response, axum::http::StatusCode> {
-    let handle = &params.handle;
+    let handle = params.handle.trim().trim_start_matches('@');
+    if !is_valid_identifier(handle) {
+        return Err(axum::http::StatusCode::BAD_REQUEST);
+    }
 
-    // Check for cached OG image on disk first
+    // Cached on disk; bump the version when the design changes so old cards regenerate.
+    // The identifier is validated above, so the file name can't leave ./images/og.
     let cache_dir = std::path::Path::new("./images/og");
-    let cache_filename = format!("{}_{}.png", handle.replace('.', "_"), year);
-    let cache_path = cache_dir.join(&cache_filename);
+    let safe_handle = handle.replace(['.', ':'], "_");
+    let cache_path = cache_dir.join(format!("{}_{}_v2.png", safe_handle, year));
 
     if cache_path.exists() {
         tracing::info!("serving cached OG image for {} (year {})", handle, year);
         let file = File::open(&cache_path)
             .await
             .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)?;
-        let stream = ReaderStream::new(file);
-        let body = Body::from_stream(stream);
-
         return Ok(Response::builder()
             .header(header::CONTENT_TYPE, "image/png")
             .header(header::CACHE_CONTROL, "public, max-age=86400")
-            .body(body)
+            .body(Body::from_stream(ReaderStream::new(file)))
             .unwrap());
     }
 
-    // Resolve handle to DID
     let did = atproto::resolve_handle_to_did(handle).await.map_err(|e| {
         tracing::error!("failed to resolve handle {}: {}", handle, e);
         axum::http::StatusCode::NOT_FOUND
     })?;
 
-    // Try to get cached wrapped data first
-    let wrapped_data = if let Ok(Some(cached)) = db::get_cached_wrapped(&state.db, &did, year).await
-    {
-        Some(cached)
+    // Links may use a DID; show the handle on the card when there is one.
+    let display = if handle.starts_with("did:") {
+        atproto::resolve_handle(&did).await.ok().flatten().unwrap_or_else(|| handle.to_string())
     } else {
-        // Try to calculate it
-        match wrapped::calculate_wrapped_stats(&state.db, &did, year).await {
-            Ok(stats) => {
-                // Get profile picture
-                let mut profile_picture: Option<String> = None;
-                let mut top_artists: Vec<TopArtist> = Vec::new();
-
-                // Get profile picture
-                if let Ok(Some(pfp)) = atproto::fetch_profile_picture(&did).await {
-                    profile_picture = Some(pfp);
-                }
-
-                // Get top artist with image for OG background
-                if let Some((name, plays, minutes, mb_id)) = stats.top_artists.first() {
-                    let image_url = if let Some(ref mbid) = mb_id {
-                        fanart::get_artist_image(
-                            &state.db,
-                            mbid,
-                            name,
-                            &state.spotify_client_id,
-                            &state.spotify_client_secret,
-                            &state.fanart_api_key,
-                        )
-                        .await
-                        .ok()
-                        .flatten()
-                    } else {
-                        None
-                    };
-
-                    top_artists.push(TopArtist {
-                        name: name.clone(),
-                        plays: *plays,
-                        minutes: *minutes,
-                        mb_id: mb_id.clone(),
-                        image_url,
-                        top_track: None,
-                        top_track_plays: None,
-                        top_track_duration_ms: None,
-                    });
-                }
-
-                Some(WrappedData {
-                    year,
-                    total_minutes: stats.total_minutes,
-                    total_plays: stats.total_plays,
-                    top_artists,
-                    top_tracks: vec![],
-                    new_artists_count: 0,
-                    activity_graph: vec![],
-                    weekday_avg_minutes: 0.0,
-                    weekend_avg_minutes: 0.0,
-                    longest_streak: 0,
-                    days_active: 0,
-                    similar_users: None,
-                    avg_track_length_ms: 0,
-                    listening_diversity: 0.0,
-                    hourly_distribution: [0; 24],
-                    top_hour: 0,
-                    longest_session_minutes: 0,
-                    profile_picture,
-                })
-            }
-            Err(_) => None,
-        }
+        handle.to_string()
     };
 
-    // Extract necessary data for OG image
-    let profile_picture = wrapped_data
-        .as_ref()
-        .and_then(|d| d.profile_picture.clone());
-    let top_artist_image = wrapped_data
-        .as_ref()
-        .and_then(|d| d.top_artists.first())
-        .and_then(|a| a.image_url.clone());
+    let card = match db::get_cached_wrapped(&state.db, &did, year).await {
+        Ok(Some(d)) => og_card_from_cache(&state, &display, year, d).await,
+        _ => og_card_from_stats(&state, &display, &did, year).await,
+    };
 
     tracing::info!(
-        "generating OG image for {} (year {}), profile_pic: {}, artist_bg: {}",
+        "generating OG image for {} (year {}): {} artists, {} tracks",
         handle,
         year,
-        profile_picture.is_some(),
-        top_artist_image.is_some()
+        card.artists.len(),
+        card.tracks.len()
     );
 
-    // Generate the OG image
-    let image_bytes = og_image::generate_og_image(
-        handle,
-        year,
-        profile_picture.as_deref(),
-        top_artist_image.as_deref(),
-    )
-    .await
-    .map_err(|e| {
+    let image_bytes = og_image::generate_og_image(&card).await.map_err(|e| {
         tracing::error!("failed to generate OG image: {}", e);
         axum::http::StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    // Cache the generated image to disk
-    if let Err(e) = tokio::fs::create_dir_all(cache_dir).await {
-        tracing::warn!("failed to create og_images cache directory: {}", e);
-    } else if let Err(e) = tokio::fs::write(&cache_path, &image_bytes).await {
-        tracing::warn!("failed to cache OG image to disk: {}", e);
-    } else {
-        tracing::info!("cached OG image to {}", cache_path.display());
+    // Only keep cards that had something to show; an empty year may fill in later.
+    if !card.artists.is_empty() {
+        if let Err(e) = tokio::fs::create_dir_all(cache_dir).await {
+            tracing::warn!("failed to create og_images cache directory: {}", e);
+        } else if let Err(e) = tokio::fs::write(&cache_path, &image_bytes).await {
+            tracing::warn!("failed to cache OG image to disk: {}", e);
+        }
     }
 
     Ok(Response::builder()
@@ -712,6 +882,85 @@ async fn get_og_image(
         .header(header::CACHE_CONTROL, "public, max-age=86400") // 24 hours
         .body(Body::from(image_bytes))
         .unwrap())
+}
+
+/// An atproto handle or DID: 1–253 chars of `[A-Za-z0-9.:_-]`, not starting with '.'.
+fn is_valid_identifier(id: &str) -> bool {
+    (1..=253).contains(&id.len())
+        && !id.starts_with('.')
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '_' | '-'))
+}
+
+async fn og_artist_image(state: &AppState, mb_id: Option<&str>, name: &str) -> Option<String> {
+    fanart::get_artist_image(
+        &state.db,
+        mb_id,
+        name,
+        &state.spotify_client_id,
+        &state.spotify_client_secret,
+        &state.fanart_api_key,
+    )
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn og_card_from_cache(state: &AppState, handle: &str, year: u32, d: WrappedData) -> og_image::OgCard {
+    // Resolve photos fresh (cache hits, usually): the cached wrapped data may
+    // hold paths from older, staler image sources.
+    let top: Vec<_> = d.top_artists.into_iter().take(5).collect();
+    let fresh = join_all(top.iter().map(|a| og_artist_image(state, a.mb_id.as_deref(), &a.name))).await;
+    let artists = top
+        .into_iter()
+        .zip(fresh)
+        .map(|(a, image)| og_image::OgArtist { name: a.name, plays: a.plays, image: image.or(a.image_url) })
+        .collect();
+    og_image::OgCard {
+        handle: handle.to_string(),
+        year,
+        total_minutes: d.total_minutes,
+        total_plays: d.total_plays,
+        avatar: d.profile_picture,
+        artists,
+        tracks: d
+            .top_tracks
+            .into_iter()
+            .take(5)
+            .map(|t| og_image::OgTrack { title: t.title, artist: t.artist, release_mb_id: t.release_mb_id })
+            .collect(),
+    }
+}
+
+async fn og_card_from_stats(state: &AppState, handle: &str, did: &str, year: u32) -> og_image::OgCard {
+    let mut card = og_image::OgCard {
+        handle: handle.to_string(),
+        year,
+        total_minutes: 0.0,
+        total_plays: 0,
+        avatar: atproto::fetch_profile_picture(did).await.ok().flatten(),
+        artists: Vec::new(),
+        tracks: Vec::new(),
+    };
+    let Ok(stats) = wrapped::calculate_wrapped_stats(&state.db, did, year).await else {
+        return card;
+    };
+    card.total_minutes = stats.total_minutes;
+    card.total_plays = stats.total_plays;
+    for (name, plays, _minutes, mb_id) in stats.top_artists.into_iter().take(5) {
+        let image = og_artist_image(state, mb_id.as_deref(), &name).await;
+        card.artists.push(og_image::OgArtist { name, plays, image });
+    }
+    card.tracks = stats
+        .top_tracks
+        .into_iter()
+        .take(5)
+        .map(|((title, artist), _plays, metadata)| og_image::OgTrack {
+            title,
+            artist,
+            release_mb_id: metadata.release_mb_id,
+        })
+        .collect();
+    card
 }
 
 async fn serve_image(Path(filename): Path<String>) -> Result<Response, axum::http::StatusCode> {
@@ -785,4 +1034,18 @@ pub async fn run() {
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
+}
+
+#[cfg(test)]
+mod og_tests {
+    use super::is_valid_identifier;
+
+    #[test]
+    fn og_identifiers() {
+        assert!(is_valid_identifier("mmatt.net"));
+        assert!(is_valid_identifier("did:plc:tas6hj2xjrqben5653v5kohk"));
+        for bad in ["", "../etc", "/etc/passwd", "a/b", ".hidden", "a b", "x\\y", &"a".repeat(254)] {
+            assert!(!is_valid_identifier(bad), "{bad:?} should be rejected");
+        }
+    }
 }

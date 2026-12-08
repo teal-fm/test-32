@@ -130,72 +130,175 @@ pub async fn get_scrobbles_for_year(
     Ok(scrobbles)
 }
 
+/// Stores plays and refreshes the stats views, for one user's on-demand fetch.
 pub async fn store_user_plays(
     pool: &PgPool,
     user_did: &str,
     scrobbles: &[ScrobbleRecord],
 ) -> Result<()> {
+    insert_user_plays(pool, user_did, scrobbles).await?;
+    refresh_user_stats(pool).await?;
+    Ok(())
+}
+
+/// Inserts plays (skipping ones already stored) without refreshing the stats
+/// views, which takes about a minute on a full table: bulk imports refresh
+/// once in a while instead of after every user. Returns how many were new.
+pub async fn insert_user_plays(
+    pool: &PgPool,
+    user_did: &str,
+    scrobbles: &[ScrobbleRecord],
+) -> Result<u64> {
+    const BATCH: usize = 2000;
+
+    struct Row {
+        uri: String,
+        track_name: String,
+        artists: serde_json::Value,
+        recording_mb_id: Option<String>,
+        track_mb_id: Option<String>,
+        release_mb_id: Option<String>,
+        release_name: Option<String>,
+        duration_ms: Option<i32>,
+        played_at: chrono::DateTime<Utc>,
+    }
+
+    let rows: Vec<Row> = scrobbles
+        .iter()
+        .filter_map(|scrobble| {
+            let played_at = chrono::DateTime::parse_from_rfc3339(scrobble.played_time.as_deref()?)
+                .ok()?
+                .with_timezone(&Utc);
+            let duration_ms = scrobble
+                .duration
+                // assume already ms if we're given this large of a number
+                .map(|d| (d as i32).checked_mul(1000).unwrap_or(d as i32));
+            let artists = serde_json::json!(scrobble
+                .artists
+                .iter()
+                .enumerate()
+                .map(|(i, name)| {
+                    let mb_id = scrobble.artist_mb_ids.as_ref().and_then(|ids| ids.get(i)).cloned();
+                    serde_json::json!({ "artistName": name, "artistMbId": mb_id })
+                })
+                .collect::<Vec<_>>());
+            Some(Row {
+                uri: scrobble.uri.clone(),
+                track_name: scrobble.track_name.clone(),
+                artists,
+                recording_mb_id: scrobble.recording_mb_id.clone(),
+                track_mb_id: scrobble.track_mb_id.clone(),
+                release_mb_id: scrobble.release_mb_id.clone(),
+                release_name: scrobble.release_name.clone(),
+                duration_ms,
+                played_at,
+            })
+        })
+        .collect();
+
+    let mut inserted = 0;
     let mut tx = pool.begin().await?;
+    for chunk in rows.chunks(BATCH) {
+        let result = sqlx::query(
+            r#"
+            INSERT INTO user_plays (
+                user_did, uri, track_name, artists,
+                recording_mb_id, track_mb_id, release_mb_id, release_name,
+                duration_ms, played_at
+            )
+            SELECT $1, * FROM UNNEST(
+                $2::text[], $3::text[], $4::jsonb[],
+                $5::text[], $6::text[], $7::text[], $8::text[],
+                $9::int4[], $10::timestamptz[]
+            )
+            ON CONFLICT (uri) DO NOTHING
+            "#,
+        )
+        .bind(user_did)
+        .bind(chunk.iter().map(|r| r.uri.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.track_name.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.artists.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.recording_mb_id.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.track_mb_id.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.release_mb_id.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.release_name.clone()).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.duration_ms).collect::<Vec<_>>())
+        .bind(chunk.iter().map(|r| r.played_at).collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
+        inserted += result.rows_affected();
+    }
 
-    for scrobble in scrobbles {
-        if let Some(time_str) = &scrobble.played_time {
-            if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(time_str) {
-                let played_at = dt.with_timezone(&Utc);
-
-                let duration_ms = scrobble
-                    .duration
-                    // assume already ms if we're given this large of a number
-                    .map(|d| (d as i32).checked_mul(1000).unwrap_or(d as i32));
-
-                // Build artists jsonb array from artist names and mbids
-                let artists_json = serde_json::json!(scrobble
-                    .artists
-                    .iter()
-                    .enumerate()
-                    .map(|(i, name)| {
-                        let mb_id = scrobble
-                            .artist_mb_ids
-                            .as_ref()
-                            .and_then(|ids| ids.get(i))
-                            .cloned();
-                        serde_json::json!({
-                            "artistName": name,
-                            "artistMbId": mb_id
-                        })
-                    })
-                    .collect::<Vec<_>>());
-
-                sqlx::query(
-                    r#"
-                    INSERT INTO user_plays (
-                        user_did, uri, track_name, artists,
-                        recording_mb_id, track_mb_id, release_mb_id, release_name,
-                        duration_ms, played_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-                    ON CONFLICT (uri) DO NOTHING
-                    "#,
-                )
-                .bind(user_did)
-                .bind(&scrobble.uri)
-                .bind(&scrobble.track_name)
-                .bind(&artists_json)
-                .bind(&scrobble.recording_mb_id)
-                .bind(&scrobble.track_mb_id)
-                .bind(&scrobble.release_mb_id)
-                .bind(&scrobble.release_name)
-                .bind(duration_ms)
-                .bind(played_at)
-                .execute(&mut *tx)
-                .await?;
-            }
-        }
+    // Plays migrated from fm.teal.alpha.feed.play to fm.teal.feed.play exist
+    // under both URIs. A single fetch dedupes them, but an earlier import may
+    // have stored the legacy copy, so drop legacy rows that now have a
+    // current twin (same rule as atproto::dedupe_scrobbles).
+    let removed = sqlx::query(
+        r#"
+        DELETE FROM user_plays a
+        WHERE a.user_did = $1
+          AND a.uri LIKE 'at://%/fm.teal.alpha.feed.play/%'
+          AND EXISTS (
+            SELECT 1 FROM user_plays b
+            WHERE b.user_did = a.user_did
+              AND b.uri LIKE 'at://%/fm.teal.feed.play/%'
+              AND b.played_at = a.played_at
+              AND lower(b.track_name) = lower(a.track_name)
+          )
+        "#,
+    )
+    .bind(user_did)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if removed > 0 {
+        tracing::info!("{user_did}: removed {removed} legacy plays duplicated by migrated copies");
     }
 
     tx.commit().await?;
+    Ok(inserted)
+}
 
-    // Refresh materialized views after batch insert
-    refresh_user_stats(pool).await?;
+/// Drops cached wrapped pages for users whose plays changed, so they're
+/// rebuilt from the refreshed stats on next view.
+pub async fn invalidate_wrapped(pool: &PgPool, dids: &[String]) -> Result<u64> {
+    if dids.is_empty() {
+        return Ok(0);
+    }
+    let result = sqlx::query("DELETE FROM wrapped_cache WHERE user_did = ANY($1)")
+        .bind(dids)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected())
+}
 
+/// DIDs a bulk import finished for these years within the last `hours`.
+pub async fn recently_imported(pool: &PgPool, years: &str, hours: i64) -> Result<Vec<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT did FROM import_state WHERE years = $1 AND finished_at > now() - make_interval(hours => $2::int)",
+    )
+    .bind(years)
+    .bind(hours as i32)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(d,)| d).collect())
+}
+
+/// Records that a bulk import finished `did` for these years.
+pub async fn mark_imported(pool: &PgPool, did: &str, years: &str, plays: i64, source: &str) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO import_state (did, years, finished_at, plays, source)
+        VALUES ($1, $2, now(), $3, $4)
+        ON CONFLICT (did, years) DO UPDATE SET finished_at = now(), plays = $3, source = $4
+        "#,
+    )
+    .bind(did)
+    .bind(years)
+    .bind(plays)
+    .bind(source)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

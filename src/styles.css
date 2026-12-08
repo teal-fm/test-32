@@ -1,71 +1,488 @@
-/* mustika flower font at /fonts/Mustika Flower.otf */
-@font-face {
-  font-family: "Mustika Flower";
-  src: url("/fonts/Mustika Flower.otf") format("opentype");
-  font-weight: normal;
-}
-
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-SemiBoldItalic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Marauder Display";
+  src: url("/fonts/Marauder-Display-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Sans";
+  src: url("/fonts/UncutSans-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Sans";
+  src: url("/fonts/UncutSans-RegularItalic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Plan8";
+  src: url("/fonts/UncutPlan8-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Plan8";
+  src: url("/fonts/UncutPlan8-RegularItalic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Rujis Handwriting";
+  src:
+    url("/fonts/RujisHandwritingFontv.2.0-6278.woff") format("woff"),
+    url("/fonts/RujisHandwritingFontV20-vrqZ.ttf") format("truetype"),
+    url("/fonts/RujisHandwritingFontV20-WLRv.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* garamondt font */
+@font-face {
+  font-family: "Garamondt";
+  src: url("/fonts/Garamondt-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Garamondt";
+  src: url("/fonts/Garamondt-Italic.woff") format("woff");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme {
-  --font-hand: "Mustika Flower", cursive;
+  --font-display: "Rujis Handwriting", cursive;
+  --font-sans: "Uncut Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Uncut Plan8", ui-monospace, monospace;
+  --font-hand: "Rujis Handwriting", cursive;
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
-  /* Design System Colors */
-  --bg-primary: #0a0a0a;
-  --bg-secondary: #1a1a2e;
-  --surface-glass: rgba(255, 255, 255, 0.08);
-  --border-glass: rgba(255, 255, 255, 0.12);
-
-  /* Accent Gradients */
-  --gradient-cyan-blue: linear-gradient(135deg, #00d9ff, #0066ff);
-  --gradient-magenta-purple: linear-gradient(135deg, #ff0099, #9900ff);
-  --gradient-teal-green: linear-gradient(135deg, #00ffaa, #00ff66);
-  --gradient-coral-orange: linear-gradient(135deg, #ff6b6b, #ff9500);
+  color-scheme: light dark;
+  --bg: #fbf8f1;
+  --card: #fffdf7;
+  --mat: #ffffff;
+  --ink: #221f1c;
+  --pop: #149688;
+  --accent: #f4b942;
+  --soft: #f0eadc;
+  --line: rgba(34, 31, 28, 0.085);
+  --rule: rgba(34, 31, 28, 0.2);
+  --shadow: rgba(34, 31, 28, 0.16);
 }
 
-body {
-  @apply m-0;
-  font-family:
-    "DM Sans",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "Roboto",
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: #0a0a0a;
-  color: white;
+/* 5 sketchbook moods: colored-pencil washes in light mode, dark ruled notebook stock in dark mode */
+[data-mood="paper"] {
+  --bg: #fbf8f1;
+  --card: #fffdf7;
+  --mat: #ffffff;
+  --ink: #221f1c;
+  --pop: #149688;
+  --accent: #f4b942;
+  --soft: #f0eadc;
+  --line: rgba(34, 31, 28, 0.085);
+  --rule: rgba(34, 31, 28, 0.2);
+  --shadow: rgba(34, 31, 28, 0.16);
 }
 
-/* firefox-specific fix for letter-spacing in canvas rendering */
-@-moz-document url-prefix() {
-  .share-card {
-    letter-spacing: 0.025em !important;
+[data-mood="teal"] {
+  --bg: #d9f2ee;
+  --card: #d9f2ee;
+  --mat: #ffffff;
+  --ink: #112e2b;
+  --pop: #0e8276;
+  --accent: #f2a93b;
+  --soft: #bfe6e0;
+  --line: rgba(17, 46, 43, 0.1);
+  --rule: rgba(17, 46, 43, 0.22);
+  --shadow: rgba(17, 46, 43, 0.16);
+}
+
+[data-mood="yellow"] {
+  --bg: #fdf0b5;
+  --card: #fdf0b5;
+  --mat: #ffffff;
+  --ink: #261e0b;
+  --pop: #c96b1f;
+  --accent: #149688;
+  --soft: #f3e08a;
+  --line: rgba(38, 30, 11, 0.09);
+  --rule: rgba(38, 30, 11, 0.22);
+  --shadow: rgba(38, 30, 11, 0.16);
+}
+
+[data-mood="coral"] {
+  --bg: #fbdcd1;
+  --card: #fbdcd1;
+  --mat: #ffffff;
+  --ink: #2d140c;
+  --pop: #c84b2c;
+  --accent: #e89b2d;
+  --soft: #f5c3b2;
+  --line: rgba(45, 20, 12, 0.09);
+  --rule: rgba(45, 20, 12, 0.22);
+  --shadow: rgba(45, 20, 12, 0.16);
+}
+
+[data-mood="ink"] {
+  --bg: #16181c;
+  --card: #16181c;
+  --mat: #f5f1e6;
+  --ink: #f5f1e6;
+  --pop: #47decb;
+  --accent: #f7c95c;
+  --soft: #262930;
+  --line: rgba(245, 241, 230, 0.06);
+  --rule: rgba(245, 241, 230, 0.22);
+  --shadow: rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111214;
+    --card: #1a1c20;
+    --mat: #25282e;
+    --ink: #f5f1e6;
+    --pop: #3ad1be;
+    --accent: #f7c95c;
+    --soft: #1d1f24;
+    --line: rgba(245, 241, 230, 0.06);
+    --rule: rgba(245, 241, 230, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) [data-mood="paper"] {
+    --bg: #111214;
+    --card: #1a1c20;
+    --mat: #25282e;
+    --ink: #f5f1e6;
+    --pop: #3ad1be;
+    --accent: #f7c95c;
+    --soft: #1d1f24;
+    --line: rgba(245, 241, 230, 0.06);
+    --rule: rgba(245, 241, 230, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) [data-mood="teal"] {
+    --bg: #0f2422;
+    --card: #122d2a;
+    --mat: #1e3f3b;
+    --ink: #eaf7f5;
+    --pop: #47decb;
+    --accent: #f7c95c;
+    --soft: #183633;
+    --line: rgba(234, 247, 245, 0.06);
+    --rule: rgba(234, 247, 245, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) [data-mood="yellow"] {
+    --bg: #201c0e;
+    --card: #282311;
+    --mat: #383018;
+    --ink: #fcf2c5;
+    --pop: #f7c95c;
+    --accent: #47decb;
+    --soft: #2e2815;
+    --line: rgba(252, 242, 197, 0.06);
+    --rule: rgba(252, 242, 197, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) [data-mood="coral"] {
+    --bg: #261410;
+    --card: #2f1813;
+    --mat: #42251e;
+    --ink: #fce4dc;
+    --pop: #ff8a6b;
+    --accent: #f7c95c;
+    --soft: #361d18;
+    --line: rgba(252, 228, 220, 0.06);
+    --rule: rgba(252, 228, 220, 0.22);
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+  :root:not([data-theme="light"]) [data-mood="ink"] {
+    --bg: #0b0c0e;
+    --card: #16191e;
+    --mat: #20232a;
+    --ink: #f5f1e6;
+    --pop: #47decb;
+    --accent: #f7c95c;
+    --soft: #191b20;
+    --line: rgba(245, 241, 230, 0.06);
+    --rule: rgba(245, 241, 230, 0.22);
+    --shadow: rgba(0, 0, 0, 0.55);
   }
 }
 
-code {
-  font-family:
-    "SF Mono", "JetBrains Mono", source-code-pro, Menlo, Monaco, Consolas,
-    monospace;
+:root[data-theme="dark"] {
+  --bg: #111214;
+  --card: #1a1c20;
+  --mat: #25282e;
+  --ink: #f5f1e6;
+  --pop: #3ad1be;
+  --accent: #f7c95c;
+  --soft: #1d1f24;
+  --line: rgba(245, 241, 230, 0.06);
+  --rule: rgba(245, 241, 230, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
 }
 
-/* Glassmorphism Card */
-.glass-card {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-  transition: all 0.4s cubic-bezier(0.33, 1, 0.68, 1);
+:root[data-theme="dark"] [data-mood="paper"] {
+  --bg: #111214;
+  --card: #1a1c20;
+  --mat: #25282e;
+  --ink: #f5f1e6;
+  --pop: #3ad1be;
+  --accent: #f7c95c;
+  --soft: #1d1f24;
+  --line: rgba(245, 241, 230, 0.06);
+  --rule: rgba(245, 241, 230, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
 }
 
-.glass-card:hover {
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 12px 48px rgba(0, 0, 0, 0.3),
-    0 0 24px rgba(0, 217, 255, 0.1);
-  transform: translateY(-2px);
+:root[data-theme="dark"] [data-mood="teal"] {
+  --bg: #0f2422;
+  --card: #122d2a;
+  --mat: #1e3f3b;
+  --ink: #eaf7f5;
+  --pop: #47decb;
+  --accent: #f7c95c;
+  --soft: #183633;
+  --line: rgba(234, 247, 245, 0.06);
+  --rule: rgba(234, 247, 245, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] [data-mood="yellow"] {
+  --bg: #201c0e;
+  --card: #282311;
+  --mat: #383018;
+  --ink: #fcf2c5;
+  --pop: #f7c95c;
+  --accent: #47decb;
+  --soft: #2e2815;
+  --line: rgba(252, 242, 197, 0.06);
+  --rule: rgba(252, 242, 197, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] [data-mood="coral"] {
+  --bg: #261410;
+  --card: #2f1813;
+  --mat: #42251e;
+  --ink: #fce4dc;
+  --pop: #ff8a6b;
+  --accent: #f7c95c;
+  --soft: #361d18;
+  --line: rgba(252, 228, 220, 0.06);
+  --rule: rgba(252, 228, 220, 0.22);
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] [data-mood="ink"] {
+  --bg: #0b0c0e;
+  --card: #16191e;
+  --mat: #20232a;
+  --ink: #f5f1e6;
+  --pop: #47decb;
+  --accent: #f7c95c;
+  --soft: #191b20;
+  --line: rgba(245, 241, 230, 0.06);
+  --rule: rgba(245, 241, 230, 0.22);
+  --shadow: rgba(0, 0, 0, 0.55);
+}
+
+[data-mood] {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.04;
+}
+
+.condensed {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 0.98;
+}
+
+.meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* textured paper stock: faint dot grid */
+.ruled {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* hand-cut paper card */
+.cutout {
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 14px 24px 16px 22px / 22px 14px 24px 16px;
+  box-shadow: 4px 5px 0 var(--shadow);
+}
+
+/* diagonal pencil-hatched drop shadow layer behind cutouts */
+.hatched-shadow {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ink) 0 1.4px,
+    transparent 1.4px 5.5px
+  );
+  opacity: 0.22;
+  border-radius: 14px 24px 16px 22px / 22px 14px 24px 16px;
+}
+
+/* taped polaroid / scrapbook photo mat */
+.taped {
+  padding: 7px;
+  background: var(--mat);
+  border: 2px solid var(--ink);
+  border-radius: 9px 14px 10px 13px / 13px 9px 14px 10px;
+  box-shadow: 4px 5px 0 var(--shadow);
+}
+
+/* tactile paper fiber grain */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.075;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .grain::after {
+    opacity: 0.055;
+    mix-blend-mode: soft-light;
+  }
+}
+
+:root[data-theme="dark"] .grain::after {
+  opacity: 0.055;
+  mix-blend-mode: soft-light;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* firefox letter-spacing fix for canvas rendering */
+@-moz-document url-prefix() {
+  .share-card {
+    letter-spacing: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }
