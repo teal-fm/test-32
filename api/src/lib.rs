@@ -1002,6 +1002,23 @@ pub async fn run() {
     let db = db::init_db().await.expect("failed to initialize database");
     tracing::info!("database initialized");
 
+    // Split combined artist credits now and then, so plays stored since the
+    // last run (and artists newly seen on their own) get picked up.
+    let split_db = db.clone();
+    tokio::spawn(async move {
+        loop {
+            let started = std::time::Instant::now();
+            match db::split_artist_credits(&split_db).await {
+                Ok(n) => tracing::info!(
+                    "split combined artist credits on {n} plays in {:.0}s",
+                    started.elapsed().as_secs_f64()
+                ),
+                Err(e) => tracing::warn!("failed to split combined artist credits: {e}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
+        }
+    });
+
     let spotify_client_id = std::env::var("SPOTIFY_CLIENT_ID").unwrap_or_default();
     let spotify_client_secret = std::env::var("SPOTIFY_CLIENT_SECRET").unwrap_or_default();
     let fanart_api_key = std::env::var("FANART_API_KEY").unwrap_or_default();

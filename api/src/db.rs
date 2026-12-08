@@ -302,16 +302,26 @@ pub async fn mark_imported(pool: &PgPool, did: &str, years: &str, plays: i64, so
     Ok(())
 }
 
-/// Refresh materialized views with concurrent refresh to allow reads during update.
-/// Splits combined artist credits first (see the split_artist_credits migration).
-pub async fn refresh_user_stats(pool: &PgPool) -> Result<()> {
-    let split: i64 = sqlx::query_scalar("SELECT normalize_artist_credits()")
-        .fetch_one(pool)
+/// Splits combined artist credits ("A & B") into their artists (see the
+/// split_artist_credits migration), then refreshes the stats views and drops
+/// the changed users' cached pages. Takes minutes on a full table but doesn't
+/// block reads, so it runs in the background rather than on every refresh.
+/// Returns how many plays changed.
+pub async fn split_artist_credits(pool: &PgPool) -> Result<i64> {
+    let changed: Vec<(String, i64)> = sqlx::query_as("SELECT did, plays FROM normalize_artist_credits()")
+        .fetch_all(pool)
         .await?;
-    if split > 0 {
-        tracing::info!("split combined artist credits on {split} plays");
+    if changed.is_empty() {
+        return Ok(0);
     }
+    refresh_user_stats(pool).await?;
+    let dids: Vec<String> = changed.iter().map(|(d, _)| d.clone()).collect();
+    invalidate_wrapped(pool, &dids).await?;
+    Ok(changed.iter().map(|(_, n)| n).sum())
+}
 
+/// Refresh materialized views with concurrent refresh to allow reads during update
+pub async fn refresh_user_stats(pool: &PgPool) -> Result<()> {
     sqlx::query("REFRESH MATERIALIZED VIEW CONCURRENTLY user_artist_stats")
         .execute(pool)
         .await?;
