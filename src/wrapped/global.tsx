@@ -1,6 +1,6 @@
 /* Extra slides for the global deck: more community stats and the people behind them. */
 import { motion } from "framer-motion";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   artistImage,
   MONTHS,
@@ -159,7 +159,9 @@ function AwardCard({ s, profiles, active, delay }: { s: Spotlight; profiles: Rec
 
 /* ───────────────────────── built on teal ───────────────────────── */
 
-type Shoutout = { name: string; by: string; href: string; link: string; blurb: string };
+type Shoutout = { name: string; by: string; href: string; link: string; blurb: string; shot: string; alt: string; crop?: string };
+
+const SHOTS = "/wrapped/built-on-teal";
 
 const BUILT_ON_TEAL: Shoutout[][] = [
   [
@@ -169,6 +171,8 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       href: "https://malachite.croft.click/",
       link: "malachite.croft.click",
       blurb: "bring your history with you. imports last.fm, spotify, apple music, youtube music and listenbrainz exports straight into your teal.fm repo.",
+      shot: `${SHOTS}/malachite.jpg`,
+      alt: "the malachite homepage: “bring your listening history back under your control.”",
     },
     {
       name: "multi-scrobbler",
@@ -176,6 +180,8 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       href: "https://docs.multi-scrobbler.app/configuration/clients/tealfm/",
       link: "docs.multi-scrobbler.app",
       blurb: "a self-hosted hub that watches all your players and sends every play to teal.fm, alongside everywhere else you keep track.",
+      shot: `${SHOTS}/multi-scrobbler.jpg`,
+      alt: "the multi-scrobbler docs page for its teal.fm client",
     },
   ],
   [
@@ -185,36 +191,71 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       href: "https://bsky.app/profile/colibri.social/post/3n2qljsv2hc24",
       link: "see the post",
       blurb: "reads what you're playing on teal.fm and shows the artist and track right next to your name in the member list.",
-    },
-    {
-      name: "bailey's ipod",
-      by: "bailey townsend",
-      href: "https://bsky.app/profile/pds.dad/post/3n2mnwzsrf22s",
-      link: "see the post",
-      blurb: "listening history synced from an actual ipod to teal.fm. the click wheel lives on.",
+      shot: `${SHOTS}/colibri.jpg`,
+      alt: "a colibri profile card showing its owner listening to “blooming (again)” on teal.fm",
+      crop: "object-center",
     },
     {
       name: "atmochi",
       by: "arigonzalez.dev",
       href: "https://atmochi.pet/",
       link: "atmochi.pet",
-      blurb: "a little atproto pet to look after, and yes, it has a teal.fm item.",
+      blurb: "a little pixel pet that eats your atmosphere. every song you track on teal.fm is a snack.",
+      shot: `${SHOTS}/atmochi.jpg`,
+      alt: "the atmochi homepage: a purple pixel blob above “a pet that eats your atmosphere”",
     },
   ],
 ];
 
-function ShoutoutCard({ x, active, delay }: { x: Shoutout; active: boolean; delay: number }) {
+function ShoutoutCard({ x, active, delay, tilt }: { x: Shoutout; active: boolean; delay: number; tilt: number }) {
   return (
-    <Rise as="li" active={active} delay={delay} y={28} className="cutout flex min-w-0 flex-col p-[min(5cqw,1.5rem)]">
-      <h3 className="display break-words text-[min(10cqw,3.25rem)]">
+    <Rise as="li" active={active} delay={delay} y={28} className="cutout flex min-w-0 flex-col p-[min(4cqw,1.25rem)]">
+      <div className="relative" style={{ transform: `rotate(${tilt}deg)` }}>
+        <TapeStrip variant={tilt < 0 ? "striped" : "coral"} className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2" />
+        <TealLink href={x.href} className="taped block overflow-hidden rounded-md">
+          <img src={x.shot} alt={x.alt} loading="lazy" decoding="async" className={`aspect-[16/10] w-full object-cover ${x.crop ?? "object-top"}`} />
+        </TealLink>
+      </div>
+      <h3 className="display mt-5 break-words text-[min(10cqw,3.25rem)]">
         <TealLink href={x.href}>{x.name}</TealLink>
       </h3>
       <p className="font-hand mt-1 text-[1.4rem] leading-none text-[var(--pop)]">by {x.by}</p>
-      <p className="mt-4 flex-1 text-[min(4.2cqw,1.05rem)] leading-snug opacity-85 text-pretty">{x.blurb}</p>
+      <p className="mt-3 flex-1 text-[min(4.2cqw,1.05rem)] leading-snug opacity-85 text-pretty">{x.blurb}</p>
       <TealLink href={x.href} className="meta mt-4 self-start text-xs font-bold uppercase tracking-[0.12em]">
         {x.link} →
       </TealLink>
     </Rise>
+  );
+}
+
+const EMBED_ORIGIN = "https://embed.bsky.app";
+
+/** A Bluesky post embed (what embed.bsky.app/static/embed.js builds), resized by the height the iframe posts back. */
+function BskyEmbed({ uri, colorMode = "system", className = "" }: { uri: string; colorMode?: "system" | "light" | "dark"; className?: string }) {
+  const [id] = useState(() => String(Math.random()).slice(2));
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== EMBED_ORIGIN || e.data?.id !== id) return;
+      if (typeof e.data.height === "number") setHeight(e.data.height);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [id]);
+  const params = new URLSearchParams({ id, colorMode });
+  if (typeof location !== "undefined") params.set("ref_url", encodeURIComponent(location.origin + location.pathname));
+  return (
+    <div data-interactive className={`pointer-events-auto w-full max-w-[600px] ${className}`}>
+      <iframe
+        title="bluesky post"
+        src={`${EMBED_ORIGIN}/embed/${uri.slice("at://".length)}?${params}`}
+        loading="lazy"
+        className="block w-full border-0"
+        style={{ height: height ?? 480 }}
+        scrolling="no"
+        allow="fullscreen; autoplay; picture-in-picture"
+      />
+    </div>
   );
 }
 
@@ -808,70 +849,84 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
 
   // shoutouts to things people built on top of teal
   const [tools, everywhere] = BUILT_ON_TEAL;
+  const shoutoutSlide = (id: string, label: string, mood: "yellow" | "paper", kicker: string, heading: string, items: Shoutout[], icon: ReactNode, stickers: (active: boolean) => ReactNode): DeckSection => ({
+    id,
+    label,
+    mood,
+    render: (active) => (
+      <SlideFrame mood={mood} format="scroll" stickers={stickers(active)}>
+        <div className="flex items-start justify-between">
+          <Kicker active={active}>{kicker}</Kicker>
+          {icon}
+        </div>
+        <Rise active={active} delay={0.05}>
+          <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">{heading}</h2>
+        </Rise>
+        <ul className="grid grid-cols-1 gap-[min(5cqw,1.75rem)] @3xl:grid-cols-2">
+          {items.map((x, i) => (
+            <ShoutoutCard key={x.name} x={x} active={active} delay={0.2 + i * 0.15} tilt={i % 2 ? 1.5 : -1.5} />
+          ))}
+        </ul>
+      </SlideFrame>
+    ),
+  });
+
   after(
     "spread",
+    shoutoutSlide("built-on-teal", "built on teal", "yellow", "built on teal", "getting your plays in.", tools, <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />, (active) => (
+      <>
+        <Sticker active={active} delay={0.5} tilt={-12} className="hidden lg:block absolute right-[4%] top-[8%]">
+          <StickerMixtape className="h-16 w-22" />
+        </Sticker>
+        <Sticker active={active} delay={0.65} tilt={18} className="absolute -right-8 -bottom-8">
+          <StickerCD className="h-24 w-24 sm:h-30 sm:w-30" />
+        </Sticker>
+      </>
+    )),
+    shoutoutSlide("built-on-teal-2", "teal out in the wild", "paper", "built on teal, part two", "your music, showing up everywhere.", everywhere, <SketchHeart className="h-7 w-7 text-[var(--pop)]" />, (active) => (
+      <Sticker active={active} delay={0.6} tilt={-10} className="hidden lg:block absolute right-[4%] top-[8%]">
+        <StickerPlanet className="h-18 w-24" />
+      </Sticker>
+    )),
     {
-      id: "built-on-teal",
-      label: "built on teal",
-      mood: "yellow",
+      id: "baileys-ipod",
+      label: "bailey's ipod",
+      mood: "ink",
       render: (active) => (
         <SlideFrame
-          mood="yellow"
+          mood="ink"
           format="scroll"
           stickers={
-            <>
-              <Sticker active={active} delay={0.5} tilt={-12} className="hidden lg:block absolute right-[4%] top-[8%]">
-                <StickerMixtape className="h-16 w-22" />
-              </Sticker>
-              <Sticker active={active} delay={0.65} tilt={18} className="absolute -right-8 -bottom-8">
-                <StickerCD className="h-24 w-24 sm:h-30 sm:w-30" />
-              </Sticker>
-            </>
+            <Sticker active={active} delay={0.6} tilt={14} className="hidden lg:block absolute -left-8 -bottom-8">
+              <StickerHeadphones className="h-30 w-30" />
+            </Sticker>
           }
         >
           <div className="flex items-start justify-between">
-            <Kicker active={active}>built on teal</Kicker>
+            <Kicker active={active}>built on teal, part three</Kicker>
             <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />
           </div>
-          <Rise active={active} delay={0.05}>
-            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">getting your plays in.</h2>
-          </Rise>
-          <ul className="grid grid-cols-1 gap-[min(4cqw,1.25rem)] @3xl:grid-cols-2">
-            {tools.map((x, i) => (
-              <ShoutoutCard key={x.name} x={x} active={active} delay={0.2 + i * 0.15} />
-            ))}
-          </ul>
-        </SlideFrame>
-      ),
-    },
-    {
-      id: "built-on-teal-2",
-      label: "teal out in the wild",
-      mood: "paper",
-      render: (active) => (
-        <SlideFrame
-          mood="paper"
-          format="scroll"
-          stickers={
-            <>
-              <Sticker active={active} delay={0.6} tilt={-10} className="hidden lg:block absolute right-[4%] top-[8%]">
-                <StickerPlanet className="h-18 w-24" />
-              </Sticker>
-            </>
-          }
-        >
-          <div className="flex items-start justify-between">
-            <Kicker active={active}>built on teal, part two</Kicker>
-            <SketchHeart className="h-7 w-7 text-[var(--pop)]" />
+          <div className="grid gap-[min(6cqw,3rem)] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)] @3xl:items-center">
+            <div className="min-w-0">
+              <Rise active={active} delay={0.05}>
+                <h2 className="display text-[min(13cqw,6.5rem)]">bailey's ipod.</h2>
+              </Rise>
+              <Rise active={active} delay={0.2}>
+                <p className="font-hand mt-2 text-[1.6rem] leading-none text-[var(--pop)]">
+                  by <TealLink href="https://bsky.app/profile/pds.dad">bailey townsend</TealLink>
+                </p>
+              </Rise>
+              <Rise active={active} delay={0.3} className="mt-5 max-w-xl">
+                <Lede>plug in an ipod nano, and its plays sync straight to a pds and onto teal.fm. the click wheel lives on.</Lede>
+              </Rise>
+              <Rise active={active} delay={0.45} className="mt-4">
+                <Note>hit play on the video to see it in action.</Note>
+              </Rise>
+            </div>
+            <Rise active={active} delay={0.35} className="min-w-0">
+              <BskyEmbed uri="at://did:plc:rnpkyqnmsw4ipey6eotbdnnf/app.bsky.feed.post/3n2mnwzsrf22s" colorMode="dark" />
+            </Rise>
           </div>
-          <Rise active={active} delay={0.05}>
-            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">your music, showing up everywhere.</h2>
-          </Rise>
-          <ul className="grid grid-cols-1 gap-[min(4cqw,1.25rem)] @3xl:grid-cols-3">
-            {everywhere.map((x, i) => (
-              <ShoutoutCard key={x.name} x={x} active={active} delay={0.2 + i * 0.15} />
-            ))}
-          </ul>
         </SlideFrame>
       ),
     },
