@@ -498,7 +498,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           </div>
         </div>
         <Rise active={active} delay={0.1}>
-          <h2 className="display text-[min(13cqw,6.75rem)]">thanks for listening.</h2>
+          <h2 className="display text-[min(13cqw,6.75rem)]">thanks for making {g.year} sound like this.</h2>
         </Rise>
         <Rise active={active} delay={0.3} className="mt-6">
           <p className="text-[min(5.5cqw,1.6rem)] font-medium">

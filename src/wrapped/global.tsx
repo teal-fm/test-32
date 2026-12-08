@@ -505,7 +505,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           >
             <Kicker active={active}>front to back</Kicker>
             <Rise active={active} delay={0.05}>
-              <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">the most-played albums.</h2>
+              <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">the albums we lived in.</h2>
             </Rise>
             <div className="grid gap-[min(6cqw,2.5rem)] @3xl:grid-cols-[minmax(0,17rem)_1fr] @3xl:items-start">
               <Rise active={active} delay={0.15} y={30} className="min-w-0">

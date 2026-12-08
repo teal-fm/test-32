@@ -522,7 +522,7 @@ function TopArtist({ d, active, format }: SlideProps) {
         aria-hidden={revealed}
       >
         <p className="display text-[min(12cqw,5.5rem)] text-balance">
-          and your #1 artist is…
+          and the artist you couldn't stop playing…
         </p>
       </motion.div>
 
@@ -1283,7 +1283,7 @@ function Marathon({ d, active, format }: SlideProps) {
       <Rise active={active} delay={0.9}>
         <Lede>
           {d.longest_session_minutes >= 300
-            ? "a few double albums back to back."
+            ? "five-plus hours straight without stopping."
             : d.longest_session_minutes >= 120
               ? "a couple of hours, no breaks."
               : d.longest_session_minutes >= 60
@@ -1406,7 +1406,7 @@ function Buddies({ d, active, format }: SlideProps) {
         <SketchHeart className="h-7 w-7 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5rem)]">people with your taste.</h2>
+        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5rem)]">you're not listening alone.</h2>
       </Rise>
       <ul className="grid grid-cols-1 gap-[min(3.5cqw,1rem)] @3xl:grid-cols-3">
         {buddies.map((b, i) => (

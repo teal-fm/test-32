@@ -496,7 +496,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
               <span className="relative">{d.year}</span>
             </span>
             ,<br />
-            the liner notes.
+            all of it.
           </h1>
           <div aria-hidden className="hidden sm:flex items-center gap-3 pb-3">
             <Sticker tilt={-8}>
