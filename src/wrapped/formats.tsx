@@ -496,7 +496,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
               <span className="relative">{d.year}</span>
             </span>
             ,<br />
-            all of it.
+            the liner notes.
           </h1>
           <div aria-hidden className="hidden sm:flex items-center gap-3 pb-3">
             <Sticker tilt={-8}>
@@ -731,7 +731,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
                 <SketchHeart className="h-5 w-5 text-[var(--pop)]" />
                 <SketchSparkle className="h-5 w-5 text-[var(--pop)]" />
               </div>
-              <p className="display text-[min(10cqw,4.5rem)]">thanks for listening with us.</p>
+              <p className="display text-[min(10cqw,4.5rem)]">thanks for listening.</p>
               <p className="mt-4 text-lg font-medium">
                 —{" "}
                 <a className="text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer">
@@ -744,7 +744,7 @@ function Recap({ d, x, handle, actions, onReplay }: { d: WrappedData; x: Derived
               </p>
             </div>
             <div>
-              <p className="font-hand mb-2 text-[1.35rem] leading-none text-[var(--pop)]">customize & save a card</p>
+              <p className="font-hand mb-2 text-[1.35rem] leading-none text-[var(--pop)]">make a card</p>
               <ShareRow actions={actions} />
               <div className="mt-4 flex flex-wrap items-center gap-4">
                 <a href={bskyIntent(handle)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--ink)] bg-[var(--ink)] px-5 text-sm font-semibold text-[var(--bg)] shadow-[3px_3px_0_var(--shadow)]">

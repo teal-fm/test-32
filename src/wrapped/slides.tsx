@@ -354,7 +354,7 @@ function Minutes({ d, x, active, format }: SlideProps) {
       }
     >
       <div className="flex items-start justify-between">
-        <Kicker active={active}>time well spent</Kicker>
+        <Kicker active={active}>playtime</Kicker>
         <SketchHeadphones className="h-9 w-9 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.1}>
@@ -468,9 +468,9 @@ function Discovery({ d, active, format }: SlideProps) {
       <Rise active={active} delay={1.2} className="mt-3">
         <Note>
           {n > 500
-            ? "you really got around."
+            ? "a deep crate."
             : n > 150
-              ? "a little bit of everything."
+              ? "a bit of everything."
               : "you know what you like."}
         </Note>
       </Rise>
@@ -522,7 +522,7 @@ function TopArtist({ d, active, format }: SlideProps) {
         aria-hidden={revealed}
       >
         <p className="display text-[min(12cqw,5.5rem)] text-balance">
-          and the artist you couldn't stop playing…
+          and your #1 artist is…
         </p>
       </motion.div>
 
@@ -747,7 +747,7 @@ function TopTrack({ d, active, format }: SlideProps) {
             <Note>
               {every >= 1
                 ? `about once every ${Math.round(every)} day${Math.round(every) === 1 ? "" : "s"}.`
-                : `about ${(t.plays / 365).toFixed(1)} times a day. genuinely impressive.`}
+                : `about ${(t.plays / 365).toFixed(1)} times a day.`}
             </Note>
           </Rise>
         </div>
@@ -796,7 +796,7 @@ function OnRepeat({ d, active, format }: SlideProps) {
         <SketchCassette className="h-7 w-10 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(3.5cqw,1.5rem)] text-[min(9.5cqw,4.25rem)]">your top ten, continued</h2>
+        <h2 className="display mb-[min(3.5cqw,1.5rem)] text-[min(9.5cqw,4.25rem)]">the rest of your top ten</h2>
       </Rise>
       <ol className="grid grid-cols-1 gap-[min(2cqw,0.6rem)] @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:grid-rows-5 @3xl:gap-x-10">
         {rows.map((t, i) => (
@@ -880,10 +880,10 @@ function BigThree({ d, x, active, format }: SlideProps) {
       <Rise active={active} delay={1.5} className="mt-4">
         <Note>
           {x.top3Share >= 40
-            ? "your top three really ran the show."
+            ? "mostly these three."
             : x.top3Share >= 20
-              ? "a steady core rotation."
-              : "you kept things pretty spread out."}
+              ? "a steady rotation."
+              : "spread out across a lot of artists."}
         </Note>
       </Rise>
     </SlideFrame>
@@ -1025,7 +1025,7 @@ function Months({ x, active, format }: SlideProps) {
             <span className="relative">{MONTHS[x.peakMonth]}</span>
           </span>
           <br />
-          went the hardest.
+          was your loudest month.
         </h2>
       </Rise>
       <div className="mt-[min(8cqw,3rem)]">
@@ -1061,7 +1061,7 @@ function Week({ d, active, format }: SlideProps) {
   const total = wd + we || 1;
   const diff = wd > 0 ? Math.round(((we - wd) / wd) * 100) : 0;
   let line: string;
-  if (Math.abs(diff) < 10) line = "monday or saturday, pretty much the same pace.";
+  if (Math.abs(diff) < 10) line = "weekdays and weekends, about the same.";
   else if (diff > 0) line = `weekends get ${diff}% more playtime.`;
   else line = `weekdays get ${Math.round(((wd - we) / Math.max(we, 0.01)) * 100) > 999 ? "way" : `${Math.round(((wd - we) / Math.max(we, 0.01)) * 100)}%`} more playtime than weekends.`;
   const wide = format === "scroll";
@@ -1184,12 +1184,12 @@ function Streak({ d, x, active, format }: SlideProps) {
       <Rise active={active} delay={0.3}>
         <Lede>
           {d.longest_streak >= 60
-            ? "barely took the headphones off for two months straight."
+            ? "two months without a day off."
             : d.longest_streak >= 30
-              ? "a full month without missing a single day."
+              ? "a full month, no days off."
               : d.longest_streak >= 7
-                ? "over a week straight without skipping a day."
-                : "a few good runs in there."}
+                ? "over a week, no days off."
+                : "a few good runs."}
         </Lede>
       </Rise>
       <Rise active={active} delay={0.6} className="cutout mt-[min(6cqw,2rem)] p-3 sm:p-4">
@@ -1265,7 +1265,7 @@ function Marathon({ d, active, format }: SlideProps) {
         <SketchClock className="h-8 w-8 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.1}>
-        <Lede>your longest listening session ran</Lede>
+        <Lede>your longest session</Lede>
       </Rise>
       <Rise active={active} delay={0.25} y={60}>
         <p className="display condensed my-2 text-[min(28cqw,13rem)] tnum">
@@ -1283,11 +1283,11 @@ function Marathon({ d, active, format }: SlideProps) {
       <Rise active={active} delay={0.9}>
         <Lede>
           {d.longest_session_minutes >= 300
-            ? "five-plus hours straight without stopping."
+            ? "a few double albums back to back."
             : d.longest_session_minutes >= 120
-              ? "settled in for a couple hours and let it play."
+              ? "a couple of hours, no breaks."
               : d.longest_session_minutes >= 60
-                ? "about an album's worth in one sitting."
+                ? "about one album, front to back."
                 : "short and sweet."}
         </Lede>
       </Rise>
@@ -1341,10 +1341,10 @@ function DeepCuts({ d, active, format }: SlideProps) {
           <p className="display condensed mt-1 text-[min(26cqw,8.5rem)] tnum">{fmtDuration(d.avg_track_length_ms)}</p>
           <Note className="mt-2">
             {d.avg_track_length_ms > 300000
-              ? "you like songs that take their time."
+              ? "you like the long ones."
               : d.avg_track_length_ms > 210000
-                ? "right around standard album-track length."
-                : "short tracks, quick hooks."}
+                ? "right around average."
+                : "short songs, quick hooks."}
           </Note>
         </Rise>
         <Rise active={active} delay={0.45}>
@@ -1354,10 +1354,10 @@ function DeepCuts({ d, active, format }: SlideProps) {
           </p>
           <Note className="mt-2">
             {d.listening_diversity > 0.7
-              ? "always looking for something new."
+              ? "always digging for new stuff."
               : d.listening_diversity > 0.4
-                ? "good mix of old favorites and new stuff."
-                : "when a track hits, it stays on loop."}
+                ? "half old favorites, half new finds."
+                : "when one hits, it stays on repeat."}
           </Note>
         </Rise>
       </div>
@@ -1406,7 +1406,7 @@ function Buddies({ d, active, format }: SlideProps) {
         <SketchHeart className="h-7 w-7 text-[var(--pop)]" />
       </div>
       <Rise active={active} delay={0.05}>
-        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5rem)]">you're not listening alone.</h2>
+        <h2 className="display mb-[min(6cqw,2rem)] text-[min(12cqw,5rem)]">people with your taste.</h2>
       </Rise>
       <ul className="grid grid-cols-1 gap-[min(3.5cqw,1rem)] @3xl:grid-cols-3">
         {buddies.map((b, i) => (
@@ -1524,7 +1524,7 @@ function Summary({ d, x, handle, active, format, actions }: SlideProps) {
         ))}
       </Rise>
       <Rise active={active} delay={0.5} className="mt-auto pt-6">
-        <p className="meta mb-2 text-xs uppercase tracking-[0.14em] opacity-70">customize & save a card</p>
+        <p className="meta mb-2 text-xs uppercase tracking-[0.14em] opacity-70">make a card</p>
         <ShareRow actions={actions} />
       </Rise>
     </SlideFrame>
@@ -1586,11 +1586,11 @@ function Outro({ handle, active, format, actions }: SlideProps) {
         </div>
       </div>
       <Rise active={active} delay={0.1}>
-        <h2 className="display text-[min(13.5cqw,6.5rem)]">thanks for listening with us.</h2>
+        <h2 className="display text-[min(13.5cqw,6.5rem)]">thanks for listening.</h2>
       </Rise>
       <Rise active={active} delay={0.35} className="mt-[min(6cqw,2rem)]">
         <p className="text-[min(5.5cqw,1.5rem)] font-medium leading-snug">
-          here's to another year of good music.
+          see you next year.
           <br />—{" "}
           <a className="pointer-events-auto text-[1.45em] font-normal hover:underline" href="https://bsky.app/profile/did:plc:tas6hj2xjrqben5653v5kohk" target="_blank" rel="noopener noreferrer" data-interactive>
             <Handwritten active={active} delay={0.45}>

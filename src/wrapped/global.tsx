@@ -112,12 +112,12 @@ const AWARDS: Record<SpotlightKind, { title: string; unit: (s: Spotlight) => str
   most_days: {
     title: "the regular",
     unit: () => "days",
-    detail: (s) => `pressed play on ${s.value} different days this year. music was just always on.`,
+    detail: () => "with music on. more than anyone else.",
   },
   streak: {
     title: "the unbroken streak",
     unit: () => "days",
-    detail: (s) => (s.date && s.end_date ? `in a row, from ${fmtDay(s.date)} to ${fmtDay(s.end_date)}. not a single day off.` : "in a row without missing a day."),
+    detail: (s) => (s.date && s.end_date ? `in a row, ${fmtDay(s.date)} to ${fmtDay(s.end_date)}.` : "in a row."),
   },
   marathon: {
     title: "the marathon",
@@ -127,17 +127,17 @@ const AWARDS: Record<SpotlightKind, { title: string; unit: (s: Spotlight) => str
   explorer: {
     title: "the explorer",
     unit: () => "artists",
-    detail: () => "different artists in one year. always digging for the next thing.",
+    detail: () => "different artists. the deepest crate on teal.fm.",
   },
   superfan: {
     title: "the superfan",
     unit: () => "plays",
-    detail: (s) => `of ${s.artist ?? "one artist"}. the most anyone played a single artist.`,
+    detail: (s) => `of ${s.artist ?? "one artist"}. no one played one artist more.`,
   },
   on_repeat: {
     title: "on repeat",
     unit: () => "plays",
-    detail: (s) => `of “${s.track ?? "one song"}”${s.artist ? ` by ${s.artist}` : ""}. one song, over and over.`,
+    detail: (s) => `of “${s.track ?? "one song"}”${s.artist ? ` by ${s.artist}` : ""}. no one played one song more.`,
   },
   first_play: { title: "first play", unit: () => "", detail: () => "" },
 };
@@ -170,7 +170,7 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       by: "ewan croft",
       href: "https://malachite.croft.click/",
       link: "malachite.croft.click",
-      blurb: "bring your history with you. imports last.fm, spotify, apple music, youtube music and listenbrainz exports straight into your teal.fm repo.",
+      blurb: "imports your history from last.fm, spotify, apple music, youtube music and listenbrainz into your teal.fm repo.",
       shot: `${SHOTS}/malachite.jpg`,
       alt: "the malachite homepage: “bring your listening history back under your control.”",
     },
@@ -179,7 +179,7 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       by: "foxxmd",
       href: "https://docs.multi-scrobbler.app/configuration/clients/tealfm/",
       link: "docs.multi-scrobbler.app",
-      blurb: "a self-hosted hub that watches all your players and sends every play to teal.fm, alongside everywhere else you keep track.",
+      blurb: "a self-hosted tool that watches your players and sends each play to teal.fm, plus anywhere else you track.",
       shot: `${SHOTS}/multi-scrobbler.jpg`,
       alt: "the multi-scrobbler docs page for its teal.fm client",
     },
@@ -190,7 +190,7 @@ const BUILT_ON_TEAL: Shoutout[][] = [
       by: "colibri.social",
       href: "https://bsky.app/profile/colibri.social/post/3n2qljsv2hc24",
       link: "see the post",
-      blurb: "reads what you're playing on teal.fm and shows the artist and track right next to your name in the member list.",
+      blurb: "shows what you're playing on teal.fm next to your name in the member list.",
       shot: `${SHOTS}/colibri.jpg`,
       alt: "a colibri profile card showing its owner listening to “blooming (again)” on teal.fm",
       crop: "object-center",
@@ -293,7 +293,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           }
         >
           <div className="flex items-start justify-between">
-            <Kicker active={active}>every single play</Kicker>
+            <Kicker active={active}>every play</Kicker>
             <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />
           </div>
           <Rise active={active} delay={0.1} y={60}>
@@ -302,11 +302,11 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
             </p>
           </Rise>
           <Rise active={active} delay={0.25}>
-            <p className="display text-[min(10cqw,4.5rem)]">plays, stamped.</p>
+            <p className="display text-[min(10cqw,4.5rem)]">plays stamped.</p>
           </Rise>
           <Rise active={active} delay={0.6} className="mt-6 max-w-2xl">
             <Lede>
-              that's about <span className="text-[var(--pop)]">{perDay.toLocaleString()}</span> a day, and{" "}
+              about <span className="text-[var(--pop)]">{perDay.toLocaleString()}</span> a day, and{" "}
               <span className="text-[var(--pop)]">{perListener.toLocaleString()}</span> for every listener.
             </Lede>
           </Rise>
@@ -346,12 +346,12 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           </Rise>
           <Rise active={active} delay={0.6} className="mt-6 max-w-2xl">
             <Lede>
-              that's {pct(e.solo_artists, g.unique_artists)}% of every artist anyone played. somebody out there was their only fan on teal.fm.
+              that's {pct(e.solo_artists, g.unique_artists)}% of all of them. each one had exactly one fan here.
             </Lede>
           </Rise>
           {e.one_play_tracks > 0 && (
             <Rise active={active} delay={0.9} className="mt-4 max-w-2xl">
-              <Note>and {plural(e.one_play_tracks, "song")} got played exactly once, by anyone, all year.</Note>
+              <Note>and {plural(e.one_play_tracks, "song")} were played exactly once all year. true b-sides.</Note>
             </Rise>
           )}
         </SlideFrame>
@@ -393,7 +393,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
             </Pop>
             <div className="min-w-0 flex-1">
               <Rise active={active} delay={0.2}>
-                <Lede className="mt-6 @2xl:mt-0">the artist the most of us had in common:</Lede>
+                <Lede className="mt-6 @2xl:mt-0">the artist the most people played:</Lede>
               </Rise>
               <Rise active={active} delay={0.3} y={40}>
                 <h2 className="display mt-2 break-words" style={{ fontSize: fit(common.name, 13, 7) }}>
@@ -432,7 +432,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
     st && st.listeners >= 2 && !sameAsTop
       ? {
           id: "shared-song",
-          label: "the song that got around",
+          label: "most shared song",
           mood: "coral",
           render: (active) => (
             <SlideFrame
@@ -449,7 +449,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
                 </>
               }
             >
-              <Kicker active={active}>the song that got around</Kicker>
+              <Kicker active={active}>most shared song</Kicker>
               <div className="@2xl:flex @2xl:items-center @2xl:gap-12">
                 <Pop active={active} tilt={-3} className="relative mb-6 w-[48cqw] max-w-[17rem] shrink-0 @2xl:mb-0">
                   <TapeStrip variant="striped" className="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 rotate-2" />
@@ -470,7 +470,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
                   </Rise>
                   <Rise active={active} delay={0.55} className="mt-6">
                     <Lede>
-                      more different people played this than any other song:{" "}
+                      played by more people than any other song:{" "}
                       <span className="text-[var(--pop)]">{plural(st.listeners, "listener")}</span>.
                     </Lede>
                   </Rise>
@@ -505,7 +505,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           >
             <Kicker active={active}>front to back</Kicker>
             <Rise active={active} delay={0.05}>
-              <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">the albums we lived in.</h2>
+              <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">the most-played albums.</h2>
             </Rise>
             <div className="grid gap-[min(6cqw,2.5rem)] @3xl:grid-cols-[minmax(0,17rem)_1fr] @3xl:items-start">
               <Rise active={active} delay={0.15} y={30} className="min-w-0">
@@ -618,10 +618,10 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
     const diff = weekdayAvg > 0 ? Math.round(((weekendAvg - weekdayAvg) / weekdayAvg) * 100) : 0;
     const line =
       Math.abs(diff) < 8
-        ? "weekday or weekend, the music never really slowed down."
+        ? "weekdays and weekends, about the same."
         : diff > 0
           ? `weekends ran ${diff}% busier than the average weekday.`
-          : `the average weekday got ${Math.round(((weekdayAvg - weekendAvg) / Math.max(1, weekendAvg)) * 100)}% more plays than a weekend day. music for getting through the week.`;
+          : `the average weekday got ${Math.round(((weekdayAvg - weekendAvg) / Math.max(1, weekendAvg)) * 100)}% more plays than a weekend day.`;
     when.push({
       id: "weekdays",
       label: "day of the week",
@@ -647,7 +647,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           </div>
           <Rise active={active} delay={0.05}>
             <h2 className="display text-[min(12cqw,5.5rem)]">
-              <span className="text-[var(--pop)]">{WEEKDAYS[peakDay]}s</span> hit different.
+              <span className="text-[var(--pop)]">{WEEKDAYS[peakDay]}s</span> were the busiest.
             </h2>
           </Rise>
           <div className="mt-[min(7cqw,2.5rem)]">
@@ -733,7 +733,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
                 </Rise>
               )}
               <Rise active={active} delay={0.6} className="mt-6">
-                <p className="mb-2 text-[min(4.2cqw,1.05rem)] opacity-80">the year on teal.fm kicked off with</p>
+                <p className="mb-2 text-[min(4.2cqw,1.05rem)] opacity-80">first played by</p>
                 <Person did={first.did} profiles={profiles} className="text-[min(5cqw,1.3rem)]" avatarClass="w-12" />
               </Rise>
             </div>
@@ -768,11 +768,11 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           }
         >
           <div className="flex items-start justify-between">
-            <Kicker active={active}>heaviest rotation</Kicker>
+            <Kicker active={active}>top listeners</Kicker>
             <SketchCrown className="h-7 w-9 text-[var(--pop)]" />
           </div>
           <Rise active={active} delay={0.05}>
-            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">{g.year}'s most dedicated ears.</h2>
+            <h2 className="display mb-[min(6cqw,2.5rem)] text-[min(11cqw,5.25rem)]">most hours listened.</h2>
           </Rise>
           <div className="grid gap-[min(6cqw,2.5rem)] @3xl:grid-cols-[minmax(0,20rem)_1fr] @3xl:items-center">
             <Pop active={active} tilt={-2} className="cutout min-w-0 p-[min(5cqw,1.5rem)]">
@@ -843,8 +843,8 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
     };
   };
 
-  const dedicated = awardsSlide("awards-dedicated", "the dedicated", "paper", "awards, part one", "the ones who never pressed pause.", ["most_days", "streak", "marathon"], <SketchClock className="h-8 w-8 text-[var(--pop)]" />);
-  const obsessed = awardsSlide("awards-obsessed", "the obsessed", "teal", "awards, part two", "the deep divers and the devoted.", ["explorer", "superfan", "on_repeat"], <SketchWave className="h-6 w-14 text-[var(--pop)]" />);
+  const dedicated = awardsSlide("awards-dedicated", "the dedicated", "paper", "awards", "the regulars.", ["most_days", "streak", "marathon"], <SketchClock className="h-8 w-8 text-[var(--pop)]" />);
+  const obsessed = awardsSlide("awards-obsessed", "the obsessed", "teal", "awards", "the superfans.", ["explorer", "superfan", "on_repeat"], <SketchWave className="h-6 w-14 text-[var(--pop)]" />);
   for (const x of [dedicated, obsessed]) if (x) people.push(x);
   after("spread", ...people);
 
@@ -874,7 +874,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
 
   after(
     "spread",
-    shoutoutSlide("built-on-teal", "built on teal", "yellow", "showcase: built on teal, part one", "getting your plays in.", tools, <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />, (active) => (
+    shoutoutSlide("built-on-teal", "built on teal", "yellow", "built on teal", "tools for tracking.", tools, <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />, (active) => (
       <>
         <Sticker active={active} delay={0.5} tilt={-12} className="hidden lg:block absolute right-[4%] top-[8%]">
           <StickerMixtape className="h-16 w-22" />
@@ -884,7 +884,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
         </Sticker>
       </>
     )),
-    shoutoutSlide("built-on-teal-2", "teal out in the wild", "paper", "showcase: built on teal, part two", "your music, showing up everywhere.", everywhere, <SketchHeart className="h-7 w-7 text-[var(--pop)]" />, (active) => (
+    shoutoutSlide("built-on-teal-2", "teal out in the wild", "paper", "built on teal", "teal.fm in other apps.", everywhere, <SketchHeart className="h-7 w-7 text-[var(--pop)]" />, (active) => (
       <Sticker active={active} delay={0.6} tilt={-10} className="hidden lg:block absolute right-[4%] top-[8%]">
         <StickerPlanet className="h-18 w-24" />
       </Sticker>
@@ -904,7 +904,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
           }
         >
           <div className="flex items-start justify-between">
-            <Kicker active={active}>showcase: built on teal, part three</Kicker>
+            <Kicker active={active}>built on teal</Kicker>
             <SketchSparkle className="h-8 w-8 text-[var(--pop)]" />
           </div>
           <div className="grid gap-[min(6cqw,3rem)] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)] @3xl:items-center">
@@ -918,7 +918,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
                 </p>
               </Rise>
               <Rise active={active} delay={0.3} className="mt-5 max-w-xl">
-                <Lede>plug in an ipod, and its plays sync straight to a pds and onto teal.fm. the click wheel lives on.</Lede>
+                <Lede>plug in an ipod and its plays sync to your pds and show up on teal.fm. click wheel included.</Lede>
               </Rise>
             </div>
             <Rise active={active} delay={0.35} className="min-w-0">

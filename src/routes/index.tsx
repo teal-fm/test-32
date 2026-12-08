@@ -109,7 +109,7 @@ function Home() {
 
         <Rise active delay={0.22} className="mt-5 flex items-end gap-4 max-w-xl">
           <p className="text-[clamp(2rem,1.9vw,1.25rem)] font-normal leading-snug opacity-85">
-            everything you played for the year!
+            your year, played back.
           </p>
           <SketchArrow className="hidden h-10 w-14 shrink-0 text-[var(--pop)] sm:block  -mb-2" />
         </Rise>

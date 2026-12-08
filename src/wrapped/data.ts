@@ -263,18 +263,18 @@ export type Persona = {
 };
 
 const PERSONAS: readonly Persona[] = [
-  { name: "midnight drifter", blurb: "still up past midnight with something playing.", night: true },
-  { name: "wee-hours regular", blurb: "listening while everyone else is asleep.", night: true },
-  { name: "dawn chaser", blurb: "up before the sun, first one hitting play.", night: true },
-  { name: "morning lark", blurb: "putting music on before the coffee's even done.", night: false },
-  { name: "commute DJ", blurb: "making the morning rush a little better.", night: false },
-  { name: "day-shift regular", blurb: "music running all through the late morning.", night: false },
-  { name: "lunch-break listener", blurb: "loudest right through the middle of the day.", night: false },
-  { name: "daydreamer", blurb: "getting through the afternoon slump with a good queue.", night: false },
-  { name: "golden-hour cruiser", blurb: "turning it up right as the afternoon winds down.", night: false },
-  { name: "sunset listener", blurb: "music on for dinner and the walk home.", night: false },
-  { name: "prime-time spinner", blurb: "winding down at night with the good stuff on.", night: false },
-  { name: "night owl", blurb: "most of your plays land late after everyone's logged off.", night: true },
+  { name: "midnight drifter", blurb: "still playing past midnight.", night: true },
+  { name: "wee-hours regular", blurb: "busiest while everyone else is asleep.", night: true },
+  { name: "dawn chaser", blurb: "up before the sun.", night: true },
+  { name: "morning lark", blurb: "music first, coffee second.", night: false },
+  { name: "commute DJ", blurb: "soundtracking the morning commute.", night: false },
+  { name: "day-shift regular", blurb: "music on all morning.", night: false },
+  { name: "lunch-break listener", blurb: "loudest around lunch.", night: false },
+  { name: "daydreamer", blurb: "a good queue for the afternoon slump.", night: false },
+  { name: "golden-hour cruiser", blurb: "turning it up as the afternoon winds down.", night: false },
+  { name: "sunset listener", blurb: "music for dinner and the walk home.", night: false },
+  { name: "prime-time spinner", blurb: "busiest in the evening.", night: false },
+  { name: "night owl", blurb: "most of your plays land late at night.", night: true },
 ];
 
 function persona(peak: number): Persona {
@@ -331,10 +331,10 @@ export type Derived = ReturnType<typeof derive>;
 export function minutesYardstick(minutes: number) {
   if (minutes >= 240) {
     const albums = Math.round(minutes / 42);
-    return `about ${albums.toLocaleString()} full album${albums === 1 ? "" : "s"}, start to finish.`;
+    return `about ${albums.toLocaleString()} album${albums === 1 ? "" : "s"}, front to back.`;
   }
   const n = Math.max(1, Math.round(minutes / 3.5));
-  return `around ${n.toLocaleString()} track${n === 1 ? "" : "s"} so far.`;
+  return `about ${n.toLocaleString()} song${n === 1 ? "" : "s"} so far.`;
 }
 
 export function fmtDuration(ms: number) {
@@ -406,7 +406,7 @@ export function compareYears(d: WrappedData): YearCompare | null {
         ? `as much listening as ${prev.year}.`
         : minutesPct > 0
           ? `more listening than ${prev.year}.`
-          : `less listening than ${prev.year}. quality over quantity.`;
+          : `less listening than ${prev.year}.`;
 
   const nowTop = d.top_artists[0]?.name;
   const thenTop = prev.top_artists[0]?.name;
@@ -446,7 +446,7 @@ export function compareYears(d: WrappedData): YearCompare | null {
   if (fresh) {
     notes.push(
       prev.top_artists.length >= PREVIOUS_ARTIST_DEPTH
-        ? `${fresh.name} wasn't even in your ${prev.year} top ${PREVIOUS_ARTIST_DEPTH}.`
+        ? `${fresh.name} wasn't in your ${prev.year} top ${PREVIOUS_ARTIST_DEPTH}.`
         : `${fresh.name} is new since ${prev.year}.`,
     );
   }

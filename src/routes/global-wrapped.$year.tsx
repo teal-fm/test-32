@@ -108,7 +108,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           </h1>
         </Rise>
         <Rise active={active} delay={0.3} className="mt-5 max-w-2xl">
-          <Lede>the whole community's year in music, added up. scroll ↓</Lede>
+          <Lede>everyone's year on teal.fm, added up. scroll ↓</Lede>
         </Rise>
       </SlideFrame>
     ),
@@ -146,7 +146,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           </p>
         </Rise>
         <Rise active={active} delay={0.3} className="mt-3 max-w-2xl">
-          <Lede>listeners tracked their {g.year} on teal.fm, every play stored in their own atproto repo.</Lede>
+          <Lede>people tracked their {g.year} on teal.fm. every play lives in their own atproto repo.</Lede>
         </Rise>
       </SlideFrame>
     ),
@@ -172,7 +172,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
         }
       >
         <div className="flex items-start justify-between">
-          <Kicker active={active}>together, we listened to</Kicker>
+          <Kicker active={active}>together, that's</Kicker>
           <SketchHeadphones className="h-8 w-8 text-[var(--pop)]" />
         </div>
         <Rise active={active} delay={0.1} y={60}>
@@ -213,7 +213,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
         }
       >
         <div className="flex items-start justify-between">
-          <Kicker active={active}>all together</Kicker>
+          <Kicker active={active}>the catalog</Kicker>
           <SketchRainbow className="h-7 w-10 text-[var(--pop)]" />
         </div>
         <SketchDivider className="mb-6 text-[var(--rule)]" />
@@ -279,7 +279,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
               </Rise>
               <Rise active={active} delay={0.4} className="mt-4">
                 <Lede>
-                  {plural(a.plays, "play")} · {Math.round(a.minutes / 60).toLocaleString()} hours across the whole network.
+                  {plural(a.plays, "play")} · {Math.round(a.minutes / 60).toLocaleString()} hours.
                 </Lede>
               </Rise>
             </div>
@@ -403,7 +403,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
             </>
           }
         >
-          <Kicker active={active}>on everyone's repeat</Kicker>
+          <Kicker active={active}>on repeat</Kicker>
           <ol className="grid grid-cols-1 gap-x-10 gap-y-3 @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:grid-rows-5">
             {g.top_tracks.slice(1, 10).map((x, i) => (
               <Rise as="li" key={`${x.title}-${x.artist}`} active={active} delay={0.1 + i * 0.06} y={16} className="flex min-w-0 items-center gap-3 border-b border-dashed border-[var(--rule)] pb-2.5">
@@ -498,7 +498,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
           </div>
         </div>
         <Rise active={active} delay={0.1}>
-          <h2 className="display text-[min(13cqw,6.75rem)]">thanks for making {g.year} sound like this.</h2>
+          <h2 className="display text-[min(13cqw,6.75rem)]">thanks for listening.</h2>
         </Rise>
         <Rise active={active} delay={0.3} className="mt-6">
           <p className="text-[min(5.5cqw,1.6rem)] font-medium">
@@ -518,7 +518,7 @@ function globalSections(g: GlobalWrappedData): DeckSection[] {
         </Rise>
         <Rise active={active} delay={0.5} className="mt-8">
           <Link to="/" className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--ink)] bg-[var(--ink)] px-6 font-semibold text-[var(--bg)] shadow-[3px_3px_0_var(--shadow)] transition-transform hover:-translate-y-0.5">
-            now see your own year →
+            see your own year →
           </Link>
         </Rise>
       </SlideFrame>
