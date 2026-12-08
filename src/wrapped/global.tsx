@@ -918,7 +918,7 @@ export function extraSections(g: GlobalWrappedData): Record<string, DeckSection[
                 </p>
               </Rise>
               <Rise active={active} delay={0.3} className="mt-5 max-w-xl">
-                <Lede>plug in an ipod nano, and its plays sync straight to a pds and onto teal.fm. the click wheel lives on.</Lede>
+                <Lede>plug in an ipod, and its plays sync straight to a pds and onto teal.fm. the click wheel lives on.</Lede>
               </Rise>
             </div>
             <Rise active={active} delay={0.35} className="min-w-0">
